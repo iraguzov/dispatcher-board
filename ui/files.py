@@ -1,5 +1,5 @@
 """Файлы для редактора доски: всё только внутри разрешённых корней. Проверка запроса (Host, Origin, токен) — в server.py."""
-import collections, hashlib, mimetypes, os, stat, sys, threading, time, unicodedata
+import collections, hashlib, mimetypes, os, shutil, stat, subprocess, sys, threading, time, unicodedata, urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'bin'))
 import boardconfig  # noqa: E402  подмешивает .env до чтения переменных ниже
@@ -318,6 +318,83 @@ def write(path, text, base_hash, force=False):
         return version(os.stat(real), data)
 
 
+# ─── Показать файл в файловом менеджере ОС (Finder / Проводник / Nautilus…) ───
+# Путь проходит ту же проверку, что и чтение: только внутри DISPATCHER_FS_ROOTS, «..» и симлинки наружу отклоняются.
+# Команда запускается списком аргументов, без shell: путь не может стать командой.
+REVEAL_TIMEOUT = 5
+
+
+def _spawn(cmd):
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=True, start_new_session=sys.platform != 'win32')
+
+
+def _reveal_linux(real, is_dir):
+    """Сначала стандартный D-Bus FileManager1.ShowItems (GNOME, KDE, Xfce, Cinnamon — выделяет файл), потом
+    менеджеры с --select, в конце xdg-open папки. Возвращает, чем открыли."""
+    uri = 'file://' + urllib.parse.quote(real)
+    gdbus = shutil.which('gdbus')
+    if gdbus:
+        try:
+            r = subprocess.run([gdbus, 'call', '--session', '--dest', 'org.freedesktop.FileManager1',
+                                '--object-path', '/org/freedesktop/FileManager1',
+                                '--method', 'org.freedesktop.FileManager1.ShowFolders' if is_dir else 'org.freedesktop.FileManager1.ShowItems',
+                                f"['{uri}']", ''],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=REVEAL_TIMEOUT)
+            if r.returncode == 0:
+                return 'dbus'
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    # nemo выделяет файл, если дать ему сам файл; thunar открыл бы файл программой — ему папку
+    for name, select in (('nautilus', '--select'), ('dolphin', '--select'), ('caja', '--select'), ('nemo', ''), ('thunar', None)):
+        exe = shutil.which(name)
+        if not exe:
+            continue
+        if is_dir:
+            _spawn([exe, real])
+        elif select is None:
+            _spawn([exe, os.path.dirname(real)])
+        else:
+            _spawn([exe, *([select] if select else []), real])
+        return name
+    opener = shutil.which('xdg-open')
+    if opener:
+        _spawn([opener, real if is_dir else os.path.dirname(real)])
+        return 'xdg-open'
+    raise FileError(501, 'не найден файловый менеджер (нужен xdg-open, nautilus или dolphin)')
+
+
+def reveal_command(real, is_dir, platform=None):
+    """Команда для macOS и Windows (для проверки — без запуска). Linux решается на месте: см. _reveal_linux."""
+    platform = platform or sys.platform
+    if platform == 'darwin':
+        return ['/usr/bin/open', real] if is_dir else ['/usr/bin/open', '-R', real]
+    if platform == 'win32':
+        # explorer разбирает командную строку сам: /select,"путь" одной строкой; кавычек в путях Windows не бывает
+        return f'explorer "{real}"' if is_dir else f'explorer /select,"{real}"'
+    return None
+
+
+def reveal(path):
+    real = resolve(path)
+    try:
+        is_dir = stat.S_ISDIR(os.stat(real).st_mode)
+    except OSError:
+        raise FileError(404, 'файла нет')
+    if sys.platform == 'win32' and '"' in real:
+        raise FileError(400, 'плохой путь')
+    cmd = reveal_command(real, is_dir)
+    try:
+        if cmd is not None:
+            _spawn(cmd)
+            how = sys.platform
+        else:
+            how = _reveal_linux(real, is_dir)
+    except OSError as e:
+        raise FileError(500, f'файловый менеджер не запустился: {e.strerror}')
+    return {'path': real, 'dir': is_dir, 'via': how}
+
+
 def handle(route, data):
     """route — хвост /api/fs/…; возвращает объект для JSON."""
     if route == 'roots':
@@ -330,6 +407,8 @@ def handle(route, data):
         return {'files': locate_many(data.get('base'), data.get('paths'))}
     if route == 'read':
         return read(data.get('path'))
+    if route == 'reveal':
+        return reveal(data.get('path'))
     if route == 'stat':
         return {'files': stat_many(data.get('paths'))}
     if route == 'write':

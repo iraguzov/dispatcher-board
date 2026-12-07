@@ -61,6 +61,34 @@ scroll, interrupt.
 - Access is limited to the roots in `DISPATCHER_FS_ROOTS` (default: only the projects folder); files over 2 MB
   open read-only.
 
+<p align="center">
+  <img src="img/markdown-preview.png" alt="Built-in file editor: a Markdown file from a demo project shown as a rendered preview with headings, a numbered list and a table">
+  <br><em>Markdown files open in a readable rendered preview in the board's built-in file editor.</em>
+</p>
+
+## Reveal a file in the file manager
+
+File paths in the board's output are clickable — absolute (`/…`, `~/…`) and relative ones (`ui/server.py`,
+`README.md`, `src/app.ts:12`), resolved like editor links: from the session folder, then the git root, then by file
+name inside the project.
+
+| Where | Shortcut | Result |
+|---|---|---|
+| Tile text (last prompt, agent's answer) | **Cmd+click** (Ctrl+click on Windows/Linux) | file shown in the file manager |
+| Terminal panel | **Cmd+Shift+click** (Ctrl+Shift+click) | file shown in the file manager |
+| Terminal panel | Cmd+click | file opened in the board's editor (unchanged) |
+
+Hold the modifier to see paths underlined. If a name matches several files, the board asks which one.
+
+The file manager is chosen by the server's OS: macOS — `open -R` (Finder, file selected); Windows —
+`explorer /select,`; Linux — the freedesktop `FileManager1.ShowItems` D-Bus call (GNOME, KDE, Xfce, Cinnamon), then
+`nautilus`/`dolphin`/`caja --select`, `nemo`, `thunar`, and finally `xdg-open` on the folder.
+
+Security: the request goes through the same checks as the file editor (board token, same origin, board `Host`), the
+path is normalized with `realpath` and must stay inside `DISPATCHER_FS_ROOTS` (`..` and symlinks leading outside are
+refused), the command is started without a shell. Requests through a tunnel are refused — the window would open on
+the Mac, not on your phone. Sessions on a second Mac are not supported.
+
 ## Voice input
 
 - **Space** (with a tile selected) opens the recorder; Space stops, Shift+Space records more, Enter sends,

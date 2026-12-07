@@ -201,6 +201,10 @@
     return p => known.get(p)?.file;
   }
 
+  // Cmd+клик (Ctrl+клик не на маке) — открыть в редакторе доски, с Shift — показать в Finder / Проводнике
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const MOD = MAC ? 'Meta' : 'Control';
+  const modOf = e => MAC ? e.metaKey : e.ctrlKey;
   let cmd = false, hovered = null;
   function setCmd(on) {
     cmd = on;
@@ -208,9 +212,9 @@
     hovered.decorations.underline = on;
     hovered.decorations.pointerCursor = on;
   }
-  addEventListener('mousemove', e => { if (e.metaKey !== cmd) setCmd(e.metaKey); }, true);  // клавишу не увидим, если фокус на доске
-  addEventListener('keydown', e => { if (e.key === 'Meta') setCmd(true); }, true);
-  addEventListener('keyup', e => { if (e.key === 'Meta') setCmd(false); }, true);
+  addEventListener('mousemove', e => { if (modOf(e) !== cmd) setCmd(modOf(e)); }, true);  // клавишу не увидим, если фокус на доске
+  addEventListener('keydown', e => { if (e.key === MOD) setCmd(true); }, true);
+  addEventListener('keyup', e => { if (e.key === MOD) setCmd(false); }, true);
   addEventListener('blur', () => setCmd(false));
 
   function fileLink(tok, range) {
@@ -222,7 +226,9 @@
       hover() { hovered = link; setTimeout(() => { if (hovered === link) setCmd(cmd); }); },
       leave() { if (hovered === link) hovered = null; },
       activate(e) {  // без Cmd клик остаётся обычным кликом терминала
-        if (e.metaKey) window.parent.postMessage({ type: 'dispatcher:open-link', text: tok.path, line: tok.line, col: tok.col }, BOARD);
+        if (!modOf(e)) return;
+        if (e.shiftKey) window.parent.postMessage({ type: 'dispatcher:reveal-link', text: tok.path }, BOARD);
+        else window.parent.postMessage({ type: 'dispatcher:open-link', text: tok.path, line: tok.line, col: tok.col }, BOARD);
       },
     };
     return link;

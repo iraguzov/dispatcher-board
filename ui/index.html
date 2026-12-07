@@ -168,6 +168,8 @@
   .prompt { font-size: 13px; opacity: .85; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .reply { font-size: 13px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; }
   .empty { color: var(--muted); font-style: italic; }
+  /* путь к файлу в тексте плитки: с зажатым Cmd (Ctrl не на маке) подчёркнут, клик показывает файл в Finder */
+  body.mod-held .fpath { text-decoration: underline; cursor: pointer; color: var(--accent, inherit); }
 
   /* по умолчанию панель занимает всё, кроме одной колонки проекта: 364 + поля доски по 20 */
   .panel { --panel-w: max(320px, calc(100% - 404px)); position: relative; flex: 0 0 var(--panel-w); width: var(--panel-w); max-width: 100%; border-left: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; min-width: 0; overflow: hidden; }
@@ -499,6 +501,34 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Пути к файлам в тексте плитки: те же правила, что у ссылок терминала (ttyd-keys.js). Существование файла
+// проверяет доска при клике (locate в папке сессии), а открывает его — только внутри разрешённых папок.
+const MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+const modKey = e => MAC ? e.metaKey : e.ctrlKey;
+const PATH_WORD_RE = /(?:[a-z][a-z0-9+.-]*:\/\/\S+)|(?:\\ |[\p{L}\p{M}\p{N}_.\/~+@%-])+(?::\d+(?::\d+)?)?/giu;
+const PATH_BARE = /^(Makefile|Dockerfile|LICENSE|Gemfile|Procfile|Rakefile|Brewfile)$/;
+const isPathLike = p => /[\p{L}\p{N}]/u.test(p) && !/^[\d.]+$/.test(p) && !/^\/\//.test(p)
+  && (p.includes('/') || /[^.]{2}\.[A-Za-z][A-Za-z0-9_-]{0,11}$/.test(p) || PATH_BARE.test(p));  // «e.g», «т.д» — не файлы
+function linkPaths(text) {
+  let out = '', last = 0;
+  for (const m of text.matchAll(PATH_WORD_RE)) {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(m[0])) continue;  // ссылка, а не файл
+    const word = m[0].replace(/[.,;]+$/, '').replace(/(?::\d+){1,2}$/, '');  // точка в конце фразы, :строка:колонка
+    const skip = word.startsWith('@') ? 1 : 0;  // @файл в запросе к Claude
+    const path = word.slice(skip).replace(/\\ /g, ' ');
+    if (!isPathLike(path)) continue;
+    const start = m.index + skip;
+    out += esc(text.slice(last, start)) + `<span class="fpath" data-path="${esc(path)}">${esc(text.slice(start, m.index + word.length))}</span>`;
+    last = m.index + word.length;
+  }
+  return out + esc(text.slice(last));
+}
+function setModHeld(on) { document.body.classList.toggle('mod-held', on); }
+addEventListener('keydown', e => { if (e.key === (MAC ? 'Meta' : 'Control')) setModHeld(true); }, true);
+addEventListener('keyup', e => { if (e.key === (MAC ? 'Meta' : 'Control')) setModHeld(false); }, true);
+addEventListener('mousemove', e => { if (modKey(e) !== document.body.classList.contains('mod-held')) setModHeld(modKey(e)); }, true);
+addEventListener('blur', () => setModHeld(false));
+
 function toast(msg) {
   toastEl.textContent = msg;
   toastEl.style.display = 'block';
@@ -553,9 +583,9 @@ function tileHtml(s, depth = 0) {
       </div>
       <div class="tile-id">${esc(s.name)}</div>
       <div class="label">Последний запрос</div>
-      <div class="prompt">${s.prompt ? esc(s.prompt) : '<span class="empty">нет</span>'}</div>
+      <div class="prompt">${s.prompt ? linkPaths(s.prompt) : '<span class="empty">нет</span>'}</div>
       <div class="label">Что ответил агент</div>
-      <div class="reply">${s.reply ? esc(s.reply) : '<span class="empty">пока нет ответа</span>'}</div>
+      <div class="reply">${s.reply ? linkPaths(s.reply) : '<span class="empty">пока нет ответа</span>'}</div>
     </button>`;
 }
 
@@ -748,6 +778,12 @@ window.addEventListener('focus', fitTerm);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) fitTerm(); });
 
 document.getElementById('grid').addEventListener('click', e => {
+  const fpath = e.target.closest('.fpath');
+  if (fpath && modKey(e)) {  // Cmd+клик по пути: показать файл в Finder, плитку не выбирать
+    e.stopPropagation(); e.preventDefault();
+    revealPath(fpath.closest('.tile').dataset.name, fpath.dataset.path);
+    return;
+  }
   const del = e.target.closest('.tile-del');
   if (del) { e.stopPropagation(); askKill(del.closest('.tile').dataset.name); return; }
   const lamp = e.target.closest('.lamp');

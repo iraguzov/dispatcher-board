@@ -589,10 +589,10 @@ async function openAt(path, line, col) {
   }
   ed.focus();
 }
-function chooseFile(items, line, col) {
+function chooseFile(items, line, col, title = 'Какой файл открыть?', button = 'Открыть', then = path => openAt(path, line, col)) {
   const rows = items.map((it, i) => `<li><label><input type="radio" name="fe-pick" value="${i}"${i ? '' : ' checked'}><div><b>${esc(it.name)}</b><span>${esc(it.rel)}</span></div></label></li>`);
-  openDlg('Какой файл открыть?', `<ul class="dlg-list">${rows.join('')}</ul>`, 'Открыть', false, () => {
-    openAt(items[dlgBody.querySelector('input:checked').value].path, line, col);
+  openDlg(title, `<ul class="dlg-list">${rows.join('')}</ul>`, button, false, () => {
+    then(items[dlgBody.querySelector('input:checked').value].path);
   });
 }
 async function openLink(text, line, col) {
@@ -607,10 +607,32 @@ async function openLink(text, line, col) {
   else if (r.status === 'outside') toast('Файл вне разрешённых папок: ' + r.path);
   else toast('Файла нет: ' + text);
 }
+// Показать файл в файловом менеджере ОС: Cmd+клик по пути на плитке (index.html), Cmd+Shift+клик в терминале.
+// Путь ищется так же, как для редактора (от папки сессии, корня проекта, по имени), а открыть сервер даёт
+// только файл внутри разрешённых папок (DISPATCHER_FS_ROOTS).
+const MANAGER = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Finder'
+  : /Win/.test(navigator.platform || navigator.userAgent) ? 'Проводнике' : 'файловом менеджере';
+async function revealFile(path) {
+  try { await fsApi('reveal', { path }); }
+  catch (e) { toast(`Не показался в ${MANAGER}: ${e.message}`); }
+}
+async function revealPath(name, text) {
+  const s = sessions.find(x => x.name === name);
+  if (!s) return;
+  if (s.remote) { toast('Файлы второго Mac здесь не открываются'); return; }
+  let r;
+  try { r = (await fsApi('locate', { base: s.path, paths: [text] })).files[text]; }
+  catch (e) { toast('Не нашёлся: ' + e.message); return; }
+  if (r.status === 'file') revealFile(r.path);
+  else if (r.status === 'many') chooseFile(r.items, 0, 0, `Какой файл показать в ${MANAGER}?`, 'Показать', revealFile);
+  else if (r.status === 'outside') toast('Файл вне разрешённых папок: ' + r.path);
+  else toast('Файла нет: ' + text);
+}
 window.addEventListener('message', async e => {
   const m = e.data, term = termEl.contentWindow;
   if (e.source !== term || !m || typeof m !== 'object') return;
   if (m.type === 'dispatcher:open-link') { openLink(m.text, m.line, m.col); return; }
+  if (m.type === 'dispatcher:reveal-link') { if (selected) revealPath(selected, m.text); return; }
   if (m.type === 'dispatcher:toast') { toast(String(m.text)); return; }
   if (m.type === 'dispatcher:paste') {  // картинка или файл в терминал: доска сохраняет их и отдаёт путь
     let text = '';

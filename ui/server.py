@@ -1747,6 +1747,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._json(400, {'error': 'плохой JSON'})
+        if route == 'reveal' and self.is_tunneled():  # окно Finder открылось бы на маке, а не у того, кто смотрит снаружи
+            return self._json(403, {'error': 'показать в Finder можно только на самом компьютере'})
         if route == 'paste':
             try:
                 return self._json(200, {'text': paste(data)})

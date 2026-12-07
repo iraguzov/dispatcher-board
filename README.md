@@ -35,6 +35,7 @@ lets you answer them — by keyboard, by voice, from the browser terminal or fro
 | **Live status** | Each tile shows *idle / busy / asks / done*, the last prompt, the agent's last answer (the `Итог:` line if present) and an "unread" dot. |
 | **Terminal panel** | Click a tile — the real terminal (tmux via [ttyd](https://github.com/tsl0922/ttyd)) opens on the right. Paste or drag images and files straight into Claude. |
 | **File editor** | Monaco editor over the project files, Markdown preview, Cmd+click on a path in terminal output opens the file. |
+| **Reveal in file manager** | File paths on tiles and in the terminal are clickable: Cmd+click (Ctrl+click on Windows/Linux) on a tile path, Cmd+Shift+click in the terminal shows the file in Finder / Explorer / your Linux file manager. Only files inside the allowed roots. |
 | **Voice input** | Press Space, dictate a task, it is transcribed locally with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) and sent to the selected agent. |
 | **Voice dispatcher** | A Claude Code session (`dispatcher`) driven by your dictation that manages the other agents with the `sess` CLI and answers out loud (`sess say`). |
 | **Subscriptions** | Per-project agent backend: Claude accounts, Codex, Cursor agent, Ollama (chat or Claude Code on Ollama), any custom command. |
@@ -52,6 +53,16 @@ The voice dispatcher is a Claude Code session you talk to: dictate with [Wispr F
 <p align="center">
   <img src="docs/img/voice-input.png" alt="Voice input window of the board: the dictated text, addressed to the selected agent, ready to edit and send">
   <br><em>Voice input: press Space, dictate a task — it is transcribed locally and sent to the selected agent.</em>
+</p>
+
+### File editor
+
+The panel on the right also has a built-in file editor for the project of the selected agent. Markdown files (`.md`)
+can be opened in a readable **preview** mode («Просмотр») instead of raw text, or side by side with the source.
+
+<p align="center">
+  <img src="docs/img/markdown-preview.png" alt="Built-in file editor: a Markdown file from a demo project shown as a rendered preview with headings, a numbered list and a table">
+  <br><em>Markdown files open in a readable rendered preview in the board's built-in file editor.</em>
 </p>
 
 ## Architecture
