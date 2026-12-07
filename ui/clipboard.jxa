@@ -1,0 +1,19 @@
+// Буфер обмена macOS для вставки в терминал доски: osascript -l JavaScript clipboard.jxa <куда-сохранить.png>.
+// Скопированные в Finder файлы — их пути (иначе Claude получил бы значок файла), иначе картинка, сохранённая в PNG.
+ObjC.import('AppKit');
+function run(argv) {
+  const pb = $.NSPasteboard.generalPasteboard;
+  const opts = $.NSDictionary.dictionaryWithObjectForKey($.NSNumber.numberWithBool(true), 'NSPasteboardURLReadingFileURLsOnlyKey');
+  const urls = pb.readObjectsForClassesOptions($.NSArray.arrayWithObject($.NSURL), opts);
+  const files = [];
+  if (urls && !urls.isNil()) for (let i = 0; i < urls.count; i++) files.push(urls.objectAtIndex(i).path.js);
+  if (files.length) return JSON.stringify({ files });
+  let data = pb.dataForType('public.png');
+  if (data.isNil()) {
+    const tiff = pb.dataForType('public.tiff');
+    if (tiff.isNil()) return JSON.stringify({});
+    data = $.NSBitmapImageRep.imageRepWithData(tiff).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());
+  }
+  data.writeToFileAtomically(argv[0], true);
+  return JSON.stringify({ image: argv[0] });
+}

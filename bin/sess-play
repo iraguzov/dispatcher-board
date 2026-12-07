@@ -1,0 +1,30 @@
+#!/usr/bin/osascript -l JavaScript
+// sess-play <файл> — проиграть фразу диспетчера с громкостью и выключением в реальном времени:
+// пока звук играет, раз в 0,1 с перечитываем ~/.config/sess/volume (0–100) и muted (есть файл — стоп).
+// Так ползунок и кнопка на доске действуют на фразу, которая уже звучит. afplay так не умеет.
+ObjC.import('AVFoundation');
+ObjC.import('Foundation');
+
+function run(argv) {
+  const fm = $.NSFileManager.defaultManager;
+  // $HOME, как у sess (NSHomeDirectory его не смотрит)
+  const dir = ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey('HOME')) + '/.config/sess/';
+  const muted = () => fm.fileExistsAtPath(dir + 'muted');
+  const volume = () => {
+    const s = $.NSString.stringWithContentsOfFileEncodingError(dir + 'volume', $.NSUTF8StringEncoding, null);
+    const p = parseInt(s.isNil() ? '' : s.js, 10);
+    return isNaN(p) ? 1 : Math.max(0, Math.min(100, p)) / 100;
+  };
+
+  if (!argv[0] || muted()) return;
+  const player = $.AVAudioPlayer.alloc.initWithContentsOfURLError($.NSURL.fileURLWithPath(argv[0]), null);
+  if (player.isNil()) return;
+  player.volume = volume();
+  player.play;
+  while (player.playing) {
+    if (muted()) { player.stop; break; }
+    const v = volume();
+    if (Math.abs(player.volume - v) > 0.001) player.volume = v;
+    delay(0.1);
+  }
+}

@@ -1,0 +1,8 @@
+# The board (ui/server.py), sess-restore and subs.py use the Python standard library only (Python >= 3.9).
+# Nothing to install with pip for the core:  pip install -r requirements.txt  is a no-op.
+#
+# System tools come from Homebrew — see Brewfile (brew bundle) and docs/installation.md.
+#
+# Optional: neural Russian voices for `sess say` (Piper). Install into its own venv, not globally:
+#   python3 -m venv ~/.local/piper && ~/.local/piper/bin/pip install piper-tts
+# and put the voices into ~/.local/piper-voices (see docs/configuration.md#voice-output-sess-say).

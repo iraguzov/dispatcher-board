@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""sess restore [--dry] — поднять сессии из снимка ~/.config/sess/sessions.json, которых нет в tmux.
+
+Снимок раз в минуту пишет сервер доски. Каждая отсутствующая сессия создаётся в своей папке,
+с меткой и подпиской (CLAUDE_CONFIG_DIR), и в ней запускается
+claude --dangerously-skip-permissions --resume <id>. Если id разговора неизвестен — просто
+--resume: Claude покажет список разговоров папки, выбрать нужный. Существующие сессии не трогаем.
+--dry — только показать, что будет поднято.
+"""
+import json, os, shlex, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import subs  # подписки/аккаунты: поднимаем сессию под той же, что была (env + команда)
+import boardconfig  # где состояние доски (~/.config/sess или $DISPATCHER_STATE_DIR)
+
+SNAPSHOT = os.path.join(boardconfig.STATE_DIR, 'sessions.json')
+CLAUDE = os.environ.get('SESS_CLAUDE', 'claude')  # для проверки можно подменить
+
+
+def tmux(*args):
+    return subprocess.run(['tmux', *args], capture_output=True, text=True)
+
+
+def main():
+    dry = '--dry' in sys.argv[1:]
+    try:
+        with open(SNAPSHOT) as f:
+            snap = json.load(f).get('sessions', [])
+    except (OSError, ValueError, AttributeError):
+        print(f'снимка нет: {SNAPSHOT}')
+        return 1
+    have = set(tmux('list-sessions', '-F', '#S').stdout.split())
+    todo = [s for s in snap if s.get('name') and s['name'] not in have]
+    if not todo:
+        print('все сессии из снимка уже есть')
+        return 0
+    failed = 0
+    for s in todo:
+        name, folder = s['name'], s.get('folder') or os.path.expanduser('~')
+        rid, cfg, label = s.get('resume_id', ''), s.get('config_dir', ''), s.get('label', '')
+        parent, sub = s.get('parent', ''), s.get('sub', '')
+        # Подписка из снимка: её env и команда. Старый снимок без sub — по config_dir (как раньше).
+        srec = subs.by_id(sub) if sub else None
+        env = subs.env_of(srec) if srec else ({'CLAUDE_CONFIG_DIR': cfg} if cfg else {})
+        claude_tool = subs.is_claude(srec) if srec else True
+        how = (f'--resume {rid[:8]}…' if rid else '--resume (выбрать разговор)') if claude_tool else (srec.get('tool') if srec else 'запуск')
+        line = f'{name}: {folder.replace(os.path.expanduser("~"), "~")}, {how}' + (f', подписка {sub}' if sub else '') + (f', метка «{label}»' if label else '')
+        if dry:
+            print('будет поднята ' + line)
+            continue
+        if not os.path.isdir(folder):
+            print(f'✗ {name}: нет папки {folder}')
+            failed += 1
+            continue
+        if claude_tool:  # резюм только у claude; между инструментами разговор не переносится
+            base = (srec.get('command') if srec else '') or f'{CLAUDE} --dangerously-skip-permissions'
+            cmd = base + ' --resume' + (f' {shlex.quote(rid)}' if rid else '')
+        else:
+            cmd = srec.get('command') or f'{CLAUDE} --dangerously-skip-permissions'
+        args = ['new-session', '-d', '-s', name, '-c', folder]
+        for k, v in env.items():
+            args += ['-e', f'{k}={v}']
+        r = tmux(*args, f'zsh -ic {shlex.quote(cmd)}')
+        if r.returncode != 0:
+            print(f'✗ {name}: {r.stderr.strip()}')
+            failed += 1
+            continue
+        if label:
+            tmux('set-option', '-t', f'{name}:', '@label', label)
+        if parent:
+            tmux('set-option', '-t', f'{name}:', '@parent', parent)
+        if sub:
+            tmux('set-option', '-t', f'{name}:', '@sub', sub)
+        print('→ поднята ' + line)
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

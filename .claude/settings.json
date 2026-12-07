@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(sess:*)",
+      "Bash(work ls)",
+      "Bash(tmux list-sessions:*)",
+      "Bash(tmux capture-pane:*)",
+      "Bash(tmux display:*)",
+      "Bash(say:*)"
+    ]
+  }
+}

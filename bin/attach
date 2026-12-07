@@ -1,0 +1,23 @@
+#!/bin/zsh
+# attach <имя> — подключить терминал к tmux-сессии агента (его открывает доска во встроенном терминале).
+# «хост:имя» — сессия другого Mac, подключаемся к ней по ssh.
+name=${1:-}
+[[ $name =~ '^([A-Za-z0-9_.-]+:)?[A-Za-z0-9_.-]+$' ]] || { print "плохое имя сессии: $name"; exit 1 }
+host=; [[ $name == *:* ]] && { host=${name%%:*}; name=${name#*:} }
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=3 -o ControlMaster=auto -o 'ControlPath=~/.ssh/cm-%r@%h:%p' -o ControlPersist=10m)
+RENV="env LANG=en_US.UTF-8 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+if [[ -n $host ]]; then
+  "${SSH[@]}" "$host" "$RENV tmux has-session -t '=$name'" 2>/dev/null || { print "нет сессии $name на $host"; exit 1 }
+else
+  tmux has-session -t "=$name" 2>/dev/null || { print "нет сессии $name"; exit 1 }
+fi
+# Скрытый терминал браузера меряет себя как 2x1. При window-size latest такой клиент ужал бы
+# окно сессии, Claude перерисовался бы в 2 колонки и потерял прокрутку. Ждём нормального размера.
+while true; do
+  size=($(stty size 2>/dev/null)); rows=${size[1]:-0}; cols=${size[2]:-0}
+  (( rows >= 10 && cols >= 40 )) && break
+  sleep 0.3
+done
+unset TMUX
+[[ -n $host ]] && exec "${SSH[@]}" -t "$host" "$RENV tmux attach -t '=$name'"
+exec tmux attach -t "=$name"

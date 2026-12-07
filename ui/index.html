@@ -1,0 +1,1654 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Терминальная</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233b5bdb'/%3E%3Cpath d='M8 11l6 5-6 5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='16' y='19' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1e1e1e">
+<!-- Запуск с домашнего экрана iPhone на весь экран, без хрома Safari -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Диспетчер">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+  :root {
+    --bg: #f5f5f3; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
+    --idle: #2e7d4f; --busy: #b7791f; --asks: #c2410c; --accent: #3b5bdb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161616; --card: #222221; --ink: #f2f2ef; --muted: #9b9b95; --line: #333331;
+      --idle: #5fbf85; --busy: #e3a64b; --asks: #f08a4b; --accent: #8ea4ff;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161616; --card: #222221; --ink: #f2f2ef; --muted: #9b9b95; --line: #333331;
+    --idle: #5fbf85; --busy: #e3a64b; --asks: #f08a4b; --accent: #8ea4ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overscroll-behavior-y: contain; }  /* iOS: contain гасит pull-to-refresh/«резину» на скроллере документа, но СОХРАНЯЕТ инерцию (none её убивал и мог заморозить скролл) */
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+
+  header { flex: 0 0 auto; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 22px; margin: 0; flex: 1; }
+  .clock { color: var(--muted); font-size: 15px; }
+  .sound { position: relative; }
+  .sound-btn { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .sound-btn svg { width: 20px; height: 20px; }
+  .sound-btn[hidden] { display: none; }
+  .sound.muted .sound-btn { color: var(--muted); }
+  .sound-btn .on, .sound.muted .sound-btn .off { display: block; }
+  .sound-btn .off, .sound.muted .sound-btn .on { display: none; }
+  /* ползунок выезжает вниз и прячется с задержкой: мышь успевает дойти до него по диагонали */
+  .sound-pop { position: absolute; right: 0; top: 100%; padding-top: 6px; z-index: 6; visibility: hidden; opacity: 0; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility 0s linear .4s; }
+  .sound-pop { transition-delay: .25s, .25s, .4s; }
+  .sound:hover .sound-pop, .sound:focus-within .sound-pop { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+  .sound-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+  /* Панель «i»: справка о функциях доски и горячих клавишах */
+  .info-pop { position: fixed; top: 56px; right: 14px; z-index: 60; width: min(440px, 92vw); max-height: 82vh; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.3); padding: 16px 18px; font-size: 13px; line-height: 1.45; }
+  .info-pop h2 { font-size: 15px; margin: 16px 0 8px; }
+  .info-pop h2:first-child { margin-top: 0; }
+  .info-pop h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 12px 0 4px; }
+  .info-pop dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; }
+  .info-pop dt { font-weight: 700; }
+  .info-pop dd { margin: 0; opacity: .9; }
+  .info-pop table { width: 100%; border-collapse: collapse; }
+  .info-pop td { padding: 3px 0; vertical-align: top; }
+  .info-pop td.k { white-space: nowrap; padding-right: 14px; }
+  .info-pop kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--bg); font: 600 11px ui-monospace, SFMono-Regular, monospace; }
+  .sound-box input { width: 140px; accent-color: var(--accent); }
+  .sound-val { min-width: 38px; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .layout { flex: 1; min-height: 0; display: flex; }
+
+  .board { flex: 1; min-width: 0; overflow: auto; padding: 20px; }  /* на десктопе скроллит сам .board; на мобиле (ниже) скроллит документ — .board не перехватывает жест */
+  .grid { display: flex; gap: 20px; align-items: flex-start; width: max-content; min-width: 100%; }
+  .group { --g: var(--line); width: 364px; flex: 0 0 364px; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 12px; border-radius: 20px; }
+  .group[data-color] { background: color-mix(in srgb, var(--g) 22%, var(--bg)); }
+  .group-title { font-size: 17px; margin: 0; padding-bottom: 8px; border-bottom: 2px solid var(--g); overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
+  .group-title > span { flex: 1; min-width: 0; }
+  /* цвета колонок проектов: выбираются кружком у названия, хранятся на сервере (~/.config/sess/colors.json) */
+  [data-color="coral"] { --g: #ff7f66; }
+  [data-color="blue"] { --g: #6aa8ff; }
+  [data-color="green"] { --g: #5cc98a; }
+  [data-color="yellow"] { --g: #f0c040; }
+  [data-color="violet"] { --g: #a98bff; }
+  [data-color="pink"] { --g: #f08cc0; }
+  [data-color="gray"] { --g: #a3a39d; }
+  [data-color="red"] { --g: #ef5a5a; }
+  [data-color="orange"] { --g: #ff9a3d; }
+  [data-color="lime"] { --g: #a6cf4a; }
+  [data-color="teal"] { --g: #35c0ad; }
+  [data-color="cyan"] { --g: #4cc4e0; }
+  [data-color="indigo"] { --g: #7b86f2; }
+  [data-color="magenta"] { --g: #d873d0; }
+  [data-color="brown"] { --g: #bd8a5e; }
+  [data-color="slate"] { --g: #8aa0b8; }
+  .group-color { flex: 0 0 auto; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 2px solid var(--muted); background: var(--g); cursor: pointer; opacity: .55; }
+  .group:not([data-color]) .group-color { border-style: dashed; background: transparent; }
+  .group-color:hover, .group-color:focus-visible { opacity: 1; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatches label { width: 40px; height: 40px; border-radius: 50%; background: var(--g); border: 2px solid var(--line); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
+  .swatches input { position: absolute; opacity: 0; pointer-events: none; }
+  .swatches label:has(input:checked) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .swatches label:has(input:focus-visible) { border-color: var(--accent); }
+  .group-add { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
+  .group-add:hover { border-color: var(--accent); color: var(--accent); }
+  .group-remove { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+  .group-remove:hover { border-color: var(--asks); color: var(--asks); }
+  /* «+ проект» — закреплённая колонка-кнопка справа после последней колонки */
+  .add-project { flex: 0 0 auto; align-self: flex-start; min-width: 150px; margin-top: 2px; padding: 13px 16px; border: 2px dashed var(--line); border-radius: 18px; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
+  .add-project:hover { border-color: var(--accent); color: var(--accent); }
+  .proj-pick label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .tile-right { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .tile-del, .tile-edit { display: flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s; }
+  .tile:hover .tile-del, .tile.selected .tile-del, .tile:hover .tile-edit, .tile.selected .tile-edit { opacity: 1; }
+  .tile-del:hover { color: var(--asks); background: var(--bg); }
+  .tile-edit:hover { color: var(--accent); background: var(--bg); }
+  .tile-del svg, .tile-edit svg { width: 15px; height: 15px; }
+  @media (hover: none) { .tile-del, .tile-edit { opacity: 1; } }
+  .tile-unnest { display: flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s; }
+  .tile:hover .tile-unnest, .tile.selected .tile-unnest { opacity: 1; }
+  .tile-unnest:hover { color: var(--accent); background: var(--bg); }
+  .tile-unnest svg { width: 15px; height: 15px; }
+  @media (hover: none) { .tile-unnest { opacity: 1; } }
+  /* перетаскивание-вложение: подсветка плитки-цели (центр = вложить) и колонки (шапка/пусто = вынуть) */
+  .tile.nest-target { outline: 2px dashed var(--accent); outline-offset: 1px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+  .group.col-unnest { outline: 2px dashed var(--accent); outline-offset: -4px; border-radius: 20px; }
+  #drag-hint { position: fixed; z-index: 70; pointer-events: none; display: none; max-width: 240px; padding: 3px 9px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  .tiles { display: flex; flex-direction: column; gap: 14px; }
+  .tile.dragging { opacity: .35; }
+
+  .tile { position: relative; width: 100%; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+  .tile.selected { border-color: var(--accent); }
+  /* дерево колонок: ребёнок сдвинут вправо и соединён с родителем уголком-«веткой» */
+  .tile.child[data-depth="1"] { margin-left: 18px; width: calc(100% - 18px); }
+  .tile.child[data-depth="2"] { margin-left: 36px; width: calc(100% - 36px); }
+  .tile.child[data-depth="3"] { margin-left: 54px; width: calc(100% - 54px); }
+  .tile.child::before { content: ''; position: absolute; left: -11px; top: -10px; height: 32px; width: 9px; border-left: 2px solid var(--g); border-bottom: 2px solid var(--g); border-bottom-left-radius: 7px; opacity: .65; }
+  .tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tile-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .tile-name { font-size: 16px; font-weight: 700; word-break: break-word; line-height: 1.2; min-width: 0; }
+  /* Значок подписки проекта (цвет и буква из subscriptions.json) — маленький, в шапке колонки,
+     размером со значок «+»; клик по нему открывает выбор/смену подписки проекта */
+  .group-sub { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; line-height: 1; border: 0; border-radius: 6px; background: var(--g, var(--line)); color: #15151a; cursor: pointer; }
+  .group-sub:hover, .group-sub:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* «+ Добавить новую подписку» — пункт в конце любого списка выбора подписки */
+  .add-sub-btn { width: 100%; text-align: left; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+  .add-sub-btn:hover { border-color: var(--accent); color: var(--accent); }
+  /* Строка подписки в списке выбора: радио-метка слева, «изменить»/«удалить» справа */
+  .dlg-list li.sub-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .sub-row label { flex: 1; min-width: 0; }
+  .sub-tool { color: var(--muted); font-size: 11px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+  .sub-acts { flex: 0 0 auto; display: flex; gap: 4px; }
+  .sub-acts button { width: 26px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+  .sub-acts button svg { width: 15px; height: 15px; }
+  .sub-edit:hover { color: var(--accent); background: var(--card); }
+  .sub-del:hover { color: var(--asks); background: var(--card); }
+  .dlg-body select { width: 100%; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  /* Лампочка «не прочитано»: 8px в 9px от угла; кликабельная зона 16px вокруг неё. Погасшая видна только при наведении */
+  .lamp { position: absolute; top: 5px; right: 5px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; opacity: 0; transition: opacity .15s; }
+  .lamp::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line); box-shadow: inset 0 1px 1px rgba(0,0,0,.25); transition: background .2s, box-shadow .2s; }
+  .tile:hover .lamp, .lamp.on { opacity: 1; }
+  .lamp.on::after { background: radial-gradient(circle at 35% 35%, #ffe0bf 0, #f97316 55%, #c2410c 100%); box-shadow: 0 0 4px 1px rgba(249,115,22,.7), 0 0 9px 2px rgba(249,115,22,.35); }
+  .lamp:hover::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #f97316; }
+  .lamp.on:hover::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #f97316, 0 0 9px 2px rgba(249,115,22,.5); }
+  @media (hover: none) { .lamp { opacity: 1; } }
+  .tile-id { color: var(--muted); font-size: 12px; margin-top: -4px; }
+  .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; color: #fff; }
+  .pill.idle { background: var(--idle); }
+  .pill.busy { background: var(--busy); }
+  .pill.asks { background: var(--asks); }
+  .pill.done { background: var(--muted); }
+  .label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 2px; }
+  .prompt { font-size: 13px; opacity: .85; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .reply { font-size: 13px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; }
+  .empty { color: var(--muted); font-style: italic; }
+
+  /* по умолчанию панель занимает всё, кроме одной колонки проекта: 364 + поля доски по 20 */
+  .panel { --panel-w: max(320px, calc(100% - 404px)); position: relative; flex: 0 0 var(--panel-w); width: var(--panel-w); max-width: 100%; border-left: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; min-width: 0; overflow: hidden; }
+  .panel.collapsed { flex: 0 0 64px; width: 64px; align-items: center; padding: 14px 8px; }
+  .panel.collapsed .panel-title, .panel.collapsed .panel-body, .panel.collapsed .mic-label, .panel.collapsed .resizer, .panel.collapsed #panel-kill, .panel.collapsed #files-toggle { display: none; }
+  #panel-kill { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  #panel-kill[hidden] { display: none; }
+  #panel-kill:hover { color: var(--asks); border-color: var(--asks); }
+  #panel-kill svg { width: 15px; height: 15px; }
+  .panel.full { position: fixed; inset: 0; width: auto; max-width: none; z-index: 3; border-left: 0; }
+  .panel.full .resizer { display: none; }
+  .resizer { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
+  .resizer:hover, body.resizing .resizer { background: var(--accent); opacity: .5; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing .term { pointer-events: none; }
+  .panel-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .panel-title { font-size: 15px; margin: 0; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .panel-title .sub, .quick-to .sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
+  .panel-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #files-toggle, .fe-modes button { font: inherit; font-size: 13px; padding: 0 10px; height: 28px; border: 0; background: var(--bg); color: var(--muted); cursor: pointer; }
+  #files-toggle { flex: 0 0 auto; height: 30px; border: 1px solid var(--line); border-radius: 10px; }
+  #files-toggle[aria-pressed="true"], .fe-modes button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  /* Файлы сверху, терминал снизу. Терминал не бывает ниже --term-min: меньше 10 строк bin/attach и /api/fit
+     считают скрытым терминалом, а tmux ужал бы окно сессии. Файлам остаётся что есть, хотя бы --files-min. */
+  .panel-body { --split: .55; --term-min: 220px; --files-min: 120px; --bar: 7px; }
+  .panel-body.files-on > .term, .panel-body.files-on > .term-empty { flex: 0 0 clamp(var(--term-min), calc((1 - var(--split)) * 100%), calc(100% - var(--files-min) - var(--bar))); }
+  .split-bar { display: none; flex: 0 0 var(--bar); cursor: row-resize; border-radius: 3px; }
+  .panel-body.files-on > .split-bar { display: block; }
+  .split-bar:hover, body.splitting .split-bar { background: var(--accent); opacity: .5; }
+  body.splitting { cursor: row-resize; user-select: none; }
+  body.splitting .term { pointer-events: none; }
+  .files { flex: 1 1 0; display: flex; min-width: 0; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+  .files [hidden], .files[hidden] { display: none !important; }
+  .fe-side { flex: 0 0 clamp(150px, 24%, 240px); min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-right: 1px solid var(--line); background: var(--bg); }
+  .fe-root { display: flex; gap: 4px; }
+  .fe-root button { flex: 0 0 26px; height: 26px; padding: 0; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .fe-root button:disabled { opacity: .4; cursor: default; }
+  .fe-root select, .fe-side input { flex: 1; min-width: 0; height: 26px; font: inherit; padding: 0 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .fe-side input { flex: 0 0 auto; width: 100%; }
+  .fe-note { color: var(--asks); font-size: 12px; }
+  .fe-tree { flex: 1; min-height: 0; overflow: auto; }
+  .fe-line { position: relative; display: flex; }
+  .fe-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 2px 8px; border: 0; border-radius: 5px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .fe-row:hover { background: var(--line); }
+  .fe-row.current { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .fe-chev { flex: 0 0 12px; color: var(--muted); font-size: 10px; }
+  .fe-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .fe-rel { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .fe-home { position: absolute; right: 2px; top: 0; bottom: 0; width: 22px; padding: 0; border: 0; border-radius: 5px; background: var(--line); color: var(--ink); cursor: pointer; opacity: 0; }
+  .fe-line:hover .fe-home, .fe-home:focus-visible { opacity: 1; }
+  .fe-empty { color: var(--muted); padding: 8px; font-style: italic; }
+  .fe-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fe-tabbar { flex: 0 0 auto; display: flex; min-width: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  #fe-tree-toggle { flex: 0 0 32px; padding: 0; border: 0; border-right: 1px solid var(--line); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
+  #fe-tree-toggle[aria-pressed="true"] { color: var(--accent); }
+  #fe-tree-toggle:disabled { opacity: .4; cursor: default; }
+  .fe-tabs { flex: 1; min-width: 0; display: flex; min-height: 32px; overflow-x: auto; scrollbar-width: none; }
+  .fe-tab { flex: 0 0 auto; max-width: 200px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; border-right: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  .fe-tab.active { background: var(--card); color: var(--ink); box-shadow: inset 0 2px 0 var(--accent); }
+  .fe-tab-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .fe-tab-dir { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .fe-tab-warn { color: var(--asks); font-weight: 700; }
+  .fe-tab-x { position: relative; flex: 0 0 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; }
+  .fe-tab-x::before { content: '×'; font-size: 15px; line-height: 20px; }
+  .fe-tab-x:hover { background: var(--line); }
+  .fe-tab.dirty .fe-tab-x:not(:hover)::before { content: '●'; font-size: 10px; }  /* точка у несохранённых, как в VS Code */
+  .fe-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  .fe-path { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .fe-modes { flex: 0 0 auto; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .fe-modes button { height: 24px; font-size: 12px; padding: 0 8px; }
+  #fe-save { flex: 0 0 auto; height: 26px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .fe-banner { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .fe-banner.warn { background: color-mix(in srgb, var(--asks) 18%, var(--card)); color: var(--ink); }
+  .fe-banner span { flex: 1 1 200px; }
+  .fe-banner button.btn { padding: 3px 8px; font-size: 12px; border-radius: 7px; }
+  .fe-content { flex: 1; min-height: 0; display: flex; }
+  .fe-content > div { flex: 1 1 0; min-width: 0; }
+  .fe-msg { display: flex; align-items: center; justify-content: center; padding: 20px; color: var(--muted); text-align: center; overflow: auto; }
+  .fe-msg img { max-width: 100%; max-height: 100%; }
+  .files.side #fe-editor { border-right: 1px solid var(--line); }
+  .md { padding: 12px 18px; overflow: auto; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+  .md img { max-width: 100%; }
+  .md h1, .md h2 { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .md a { color: var(--accent); }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; margin: 10px 0; }
+  .md th, .md td { border: 1px solid var(--line); padding: 4px 10px; }
+  .md th { background: var(--bg); }
+  .md pre { background: var(--bg); padding: 10px 12px; border-radius: 8px; overflow: auto; }
+  .md code { font: 12px/1.45 ui-monospace, Menlo, monospace; }
+  .md :not(pre) > code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+  .md blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.2em; }
+  .term { flex: 1; min-height: 0; width: 100%; border: 0; border-radius: 8px; background: #1e1e1e; display: block; }
+  .term[hidden], .term-empty[hidden] { display: none; }
+  .term-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 20px; text-align: center; }
+  .screen { flex: 1; min-height: 120px; background: var(--bg); border-radius: 10px; padding: 12px; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow: auto; color: var(--muted); margin: 0; }
+  textarea { width: 100%; height: 110px; font: 14px/1.4 -apple-system, system-ui, sans-serif; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
+  button.btn { font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.btn.rec { background: var(--asks); border-color: var(--asks); color: #fff; }
+  button.btn:disabled { opacity: .45; cursor: default; }
+  button.toggle { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; font-size: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .panel.collapsed .panel-head { flex-direction: column; gap: 12px; }
+  button.btn.head-mic { flex: 0 0 auto; height: 30px; padding: 0 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .panel.collapsed button.toggle, .panel.collapsed button.head-mic { width: 40px; height: 40px; padding: 0; font-size: 18px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .empty-board { color: var(--muted); font-style: italic; padding: 20px; }
+
+  .quick { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 4; }
+  .quick.open { display: flex; }
+  .quick-box { width: min(640px, 100%); background: var(--card); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .quick-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quick-to { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+  .quick-state { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .quick-state.rec { color: var(--asks); }
+  .quick textarea { height: 160px; font-size: 17px; }
+  .quick textarea.draft { color: var(--muted); }
+  .quick .hint { text-align: right; }
+  .dlg-box { width: min(460px, 100%); }
+  .dlg-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .dlg-body .dlg-label { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+  .dlg-body .dlg-meta { color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dlg-warn { color: var(--asks); font-weight: 600; }
+  .dlg-body input { width: 100%; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .dlg-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+  .dlg-list li { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+  .dlg-list b { overflow-wrap: anywhere; }
+  .dlg-list span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .dlg-list label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  .dlg-list div { display: flex; flex-direction: column; min-width: 0; }
+  .dlg-body .dlg-list input { width: auto; flex: none; }
+  button.btn.danger { background: var(--asks); border-color: var(--asks); color: #fff; font-weight: 600; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 12px; font-size: 16px; display: none; max-width: 90vw; z-index: 5; }
+
+  @media (max-width: 900px) {
+    body { overflow: auto; -webkit-overflow-scrolling: touch; }  /* на телефоне скроллится документ целиком, с тач-инерцией */
+    .board { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }  /* последний элемент списка не прячется под док/домашний индикатор */
+    header { padding-top: calc(12px + env(safe-area-inset-top)); }  /* PWA black-translucent: шапка не под статус-баром */
+    .layout { flex-direction: column; }
+    .panel { width: auto; flex: 0 0 auto; border-left: 0; border-top: 1px solid var(--line); height: 60vh; }
+    .panel.full { height: auto; }
+    .resizer { display: none; }
+    .panel.collapsed { width: auto; flex: 0 0 auto; height: auto; flex-direction: row; }
+    .panel.collapsed .panel-title { display: block; }
+    /* Свёрнутая панель внизу телефона — компактный док в один ряд, минимум высоты (а не столбик) */
+    .panel.collapsed .panel-head { flex-direction: row; align-items: center; gap: 8px; min-width: 0;
+      padding-bottom: env(safe-area-inset-bottom); }  /* не под домашний индикатор */
+    .panel.collapsed button.toggle, .panel.collapsed button.head-mic { width: auto; min-width: 36px; height: 36px; font-size: 15px; }
+    .panel.collapsed button.head-mic { padding: 0 12px; }
+    .panel.collapsed .panel-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Терминальная</h1>
+  <button class="btn" id="disp-btn" hidden>Запустить диспетчера</button>
+  <button class="btn primary" id="restore-btn" hidden>Восстановить сессии</button>
+  <span class="clock" id="clock"></span>
+  <button class="sound-btn" id="info-btn" title="Что умеет доска и горячие клавиши" aria-label="Справка о доске">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11.5v5"/><circle cx="12" cy="7.6" r=".7" fill="currentColor" stroke="none"/></svg>
+  </button>
+  <button class="sound-btn" id="page-full" title="Вся страница на весь экран" aria-label="Вся страница на весь экран" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <div class="sound" id="sound">
+    <button class="sound-btn" id="sound-btn" title="Голос диспетчера: выключить" aria-label="Голос диспетчера: выключить">
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6"/><path d="m22 9-6 6"/></svg>
+    </button>
+    <div class="sound-pop">
+      <div class="sound-box">
+        <input type="range" id="sound-vol" min="0" max="100" step="1" value="100" aria-label="Громкость голоса">
+        <span class="sound-val" id="sound-val">100%</span>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="info-pop" id="info-pop" hidden>
+  <h2>Что умеет доска</h2>
+  <dl>
+    <dt>Плитки и состояния</dt><dd>Каждая сессия — плитка. Метка состояния: свободен, работает, спросил, закончил.</dd>
+    <dt>Лампочка непрочитанного</dt><dd>Оранжевая точка в углу: агент ответил, а плитку не открывали. Клик — пометить прочитанным или снова непрочитанным.</dd>
+    <dt>Терминал справа</dt><dd>Выбранная плитка открывается в терминале справа. Панель сворачивается и разворачивается.</dd>
+    <dt>Диктовка</dt><dd>Наговорить задачу выбранной сессии голосом и отправить. Голос диспетчера и громкость — кнопкой звука в шапке.</dd>
+    <dt>Вставка картинок</dt><dd>Вставить или перетащить картинку либо файл прямо в терминал — Claude прикрепит её.</dd>
+    <dt>Редактор файлов и Cmd+клик</dt><dd>Файлы проекта над терминалом. Cmd+клик по пути файла в выводе открывает его в редакторе.</dd>
+    <dt>Добавление проекта и сессии</dt><dd>«+ проект» справа — папка из ~/Code или новая. «+» в колонке — новая сессия в этом проекте.</dd>
+    <dt>Цвета колонок</dt><dd>Кружок у названия колонки задаёт её цвет (16 цветов).</dd>
+    <dt>Восстановление сессий</dt><dd>После перезагрузки Mac кнопка «Восстановить сессии» поднимает их из снимка.</dd>
+    <dt>Кнопка диспетчера</dt><dd>«Запустить диспетчера» открывает основного диспетчера, если он закрыт.</dd>
+    <dt>Установка как приложение</dt><dd>В Chrome доску можно установить как приложение «Терминальная» — отдельным окном.</dd>
+  </dl>
+  <h2>Горячие клавиши</h2>
+  <h3>Доска</h3>
+  <table>
+    <tr><td class="k"><kbd>Пробел</kbd></td><td>надиктовать задачу выбранной сессии (откроет окно записи)</td></tr>
+    <tr><td class="k"><kbd>Пробел</kbd></td><td>в окне записи — остановить запись</td></tr>
+    <tr><td class="k"><kbd>Shift</kbd>+<kbd>Пробел</kbd></td><td>в окне записи — дописать ещё голосом</td></tr>
+    <tr><td class="k"><kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>в окне записи — отправить / новая строка</td></tr>
+    <tr><td class="k"><kbd>Пробел</kbd>+<kbd>Tab</kbd></td><td>свернуть и развернуть панель с терминалом</td></tr>
+    <tr><td class="k"><kbd>Esc</kbd></td><td>закрыть окно записи, диалог или эту справку</td></tr>
+  </table>
+  <h3>Терминал справа</h3>
+  <table>
+    <tr><td class="k"><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>новая строка в Claude Code</td></tr>
+    <tr><td class="k"><kbd>Cmd</kbd>+<kbd>←</kbd> / <kbd>Cmd</kbd>+<kbd>→</kbd></td><td>в начало / конец строки</td></tr>
+    <tr><td class="k"><kbd>Cmd</kbd>+<kbd>⌫</kbd></td><td>стереть до начала строки</td></tr>
+    <tr><td class="k"><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd></td><td>на слово назад / вперёд</td></tr>
+    <tr><td class="k"><kbd>Alt</kbd>+<kbd>⌫</kbd></td><td>стереть слово</td></tr>
+    <tr><td class="k"><kbd>Cmd</kbd>+<kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>вставить картинку или файл из буфера</td></tr>
+    <tr><td class="k"><kbd>Cmd</kbd>+клик</td><td>открыть файл по пути из вывода в редакторе</td></tr>
+  </table>
+  <h3>Редактор файлов</h3>
+  <table>
+    <tr><td class="k"><kbd>Esc</kbd></td><td>в поле поиска файлов — очистить поиск</td></tr>
+  </table>
+</div>
+
+<div class="layout">
+  <section class="board" id="board">
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <aside class="panel" id="panel">
+    <div class="resizer" id="resizer" title="Потяни, чтобы изменить ширину. Двойной клик — ширина по умолчанию"></div>
+    <div class="panel-head">
+      <button class="toggle" id="panel-toggle" title="Свернуть или развернуть (пробел+Tab)" aria-label="Свернуть или развернуть">▸</button>
+      <h2 class="panel-title" id="target-title">Сессия не выбрана</h2>
+      <button id="files-toggle" aria-pressed="false" title="Показать или спрятать файлы над терминалом">Файлы</button>
+      <button class="btn rec head-mic" id="mic" title="Продиктовать: кнопка или пробел, когда курсор не в терминале. Пробел+Tab — свернуть или развернуть панель" aria-label="Продиктовать">🎙<span class="mic-label"> Продиктовать</span></button>
+      <button class="toggle" id="panel-kill" title="Закрыть сессию" aria-label="Закрыть сессию" hidden></button>
+      <button class="toggle" id="panel-full" title="На весь экран" aria-label="На весь экран">⤢</button>
+    </div>
+    <div class="panel-body" id="panel-body">
+      <div class="files" id="files" hidden>
+        <div class="fe-side" id="fe-side">
+          <div class="fe-root">
+            <button id="fe-up" title="На папку выше" aria-label="На папку выше">↑</button>
+            <select id="fe-root-sel" title="Корень дерева" aria-label="Корень дерева"></select>
+            <button id="fe-refresh" title="Обновить дерево" aria-label="Обновить дерево">⟳</button>
+          </div>
+          <input id="fe-search" placeholder="Поиск по имени" autocomplete="off" spellcheck="false" aria-label="Поиск по имени">
+          <div class="fe-note" id="fe-note" hidden></div>
+          <div class="fe-tree" id="fe-tree" role="tree"></div>
+        </div>
+        <div class="fe-main">
+          <div class="fe-tabbar">
+            <button id="fe-tree-toggle" title="Показать или спрятать дерево файлов" aria-label="Дерево файлов" aria-pressed="false">☰</button>
+            <div class="fe-tabs" id="fe-tabs" role="tablist" title="Переключение: Option+[ и Option+]. Закрыть: Option+W или средняя кнопка"></div>
+          </div>
+          <div class="fe-bar" id="fe-bar" hidden>
+            <span class="fe-path" id="fe-path"></span>
+            <div class="fe-modes" id="fe-modes" role="group" aria-label="Вид Markdown">
+              <button data-mode="edit">Редактирование</button><button data-mode="view">Просмотр</button><button data-mode="side">Рядом</button>
+            </div>
+            <button class="btn primary" id="fe-save" title="Сохранить (Cmd+S)">Сохранить</button>
+          </div>
+          <div class="fe-banner" id="fe-banner" hidden></div>
+          <div class="fe-content">
+            <div id="fe-editor" hidden></div>
+            <div id="fe-diff" hidden></div>
+            <div class="md" id="fe-preview" hidden></div>
+            <div class="fe-msg" id="fe-msg"></div>
+          </div>
+        </div>
+      </div>
+      <div class="split-bar" id="split-bar" title="Потяни, чтобы поделить панель. Двойной клик — доля по умолчанию"></div>
+      <div class="term-empty" id="term-empty">Нажми на плитку, чтобы открыть терминал сессии. Пробел+Tab (зажми пробел, нажми Tab) сворачивает и разворачивает панель, и в терминале тоже.</div>
+      <iframe class="term" id="term" title="Терминал сессии" hidden></iframe>
+    </div>
+  </aside>
+</div>
+
+<div class="quick" id="quick">
+  <div class="quick-box" role="dialog" aria-label="Сообщение агенту">
+    <div class="quick-head">
+      <span class="quick-to" id="quick-to"></span>
+      <span class="quick-state" id="quick-state"></span>
+    </div>
+    <textarea id="quick-text" placeholder="Говори, текст появится здесь."></textarea>
+    <div class="hint">Пробел: остановить запись · Shift+пробел: дописать ещё голосом · Enter: отправить · Shift+Enter: новая строка · Esc: закрыть</div>
+  </div>
+</div>
+
+<div class="quick" id="dlg">
+  <form class="quick-box dlg-box" id="dlg-form" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <div class="quick-head"><span class="quick-to" id="dlg-title"></span></div>
+    <div class="dlg-body" id="dlg-body"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="dlg-cancel">Отмена</button>
+      <button type="submit" class="btn" id="dlg-ok"></button>
+    </div>
+  </form>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const grid = document.getElementById('grid');
+const boardEl = document.getElementById('board');
+const titleEl = document.getElementById('target-title');
+const termEl = document.getElementById('term');
+const termEmpty = document.getElementById('term-empty');
+const micBtn = document.getElementById('mic');
+const toastEl = document.getElementById('toast');
+const panelEl = document.getElementById('panel');
+const panelToggle = document.getElementById('panel-toggle');
+const panelFull = document.getElementById('panel-full');
+const panelKill = document.getElementById('panel-kill');
+const TERM_URL = '/tty/?arg=';  // терминал доска проксирует под своим /tty — один origin с доской, работает и с телефона через ngrok
+const FS_TOKEN = '__FS_TOKEN__';  // подставляет сервер: без него файловое API не отвечает
+
+let selected = null;
+let sessions = [];
+let recording = false;
+let spaceHeld = false, spaceChord = false;  // пробел зажат на доске; за это время нажат Tab
+
+const DISPATCHER = /^dispatcher(-\d+)?$/;  // голосовой диспетчер: плитки нет, терминал открывает кнопка в шапке
+const PROTECTED = /^dispatcher/;  // диспетчер и его сессии с доски не закрываем и не создаём
+const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+const OUTDENT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 14 5-5 5 5"/></svg>';
+const STATE_LABEL = { idle: 'свободен', busy: 'работает', asks: 'ждёт ответа', done: 'закончил' };
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { toastEl.style.display = 'none'; }, 2500);
+}
+
+// Точка «не прочитано»: агент ответил, а плитку с тех пор не открывали в терминале доски.
+// Ответ узнаём по тексту запроса и ответа; что видели — помнит этот браузер (без хранилища точек просто нет).
+// Кликом по лампочке плитку помечают непрочитанной (UNREAD) или прочитанной, как письмо в почте.
+const UNREAD = '!unread';
+const SEEN_KEY = 'seenReplies';
+let seenReplies = {};
+try { seenReplies = JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) {}
+const replySig = s => (s.prompt || '') + '\n' + (s.reply || '');
+function markSeen() {
+  // пропавшие из списка не забываем: второй Mac мог на минуту отвалиться, его непрочитанные должны остаться
+  let changed = false;
+  for (const s of sessions) {
+    const sig = replySig(s), viewed = s.name === selected && !isCollapsed();
+    // новую сессию и первый запуск доски считаем прочитанными
+    // помеченную вручную гасит только новое открытие плитки (selectSession), а не то, что она уже открыта
+    if (seenReplies[s.name] !== sig && (!(s.name in seenReplies) || (viewed && seenReplies[s.name] !== UNREAD))) { seenReplies[s.name] = sig; changed = true; }
+  }
+  if (changed) try { localStorage.setItem(SEEN_KEY, JSON.stringify(seenReplies)); } catch (e) {}
+}
+const isUnread = s => seenReplies[s.name] === UNREAD || (s.state !== 'busy' && !!s.reply && seenReplies[s.name] !== replySig(s));
+function setRead(name, read) {
+  const s = sessions.find(x => x.name === name);
+  if (!s) return;
+  seenReplies[name] = read ? replySig(s) : UNREAD;
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(seenReplies)); } catch (e) {}
+  renderGrid();
+}
+
+function tileHtml(s, depth = 0) {
+  const child = depth > 0;
+  return `
+    <button class="tile ${s.name === selected ? 'selected' : ''}${child ? ' child' : ''}" data-name="${esc(s.name)}"${child ? ` data-depth="${depth}"` : ''} draggable="true">
+      ${isUnread(s) ? '<span class="lamp on" role="button" title="Не прочитано. Нажми, чтобы пометить прочитанным" aria-label="Пометить прочитанным"></span>'
+                    : '<span class="lamp" role="button" title="Пометить непрочитанным" aria-label="Пометить непрочитанным"></span>'}
+      <div class="tile-top">
+        <span class="tile-head">
+          <span class="tile-name">${esc(s.label || s.title)}</span>
+        </span>
+        <span class="tile-right">
+          <span class="pill ${esc(s.state)}">${STATE_LABEL[s.state] || esc(s.state)}</span>
+          ${child ? `<span class="tile-unnest" role="button" title="Вынуть из родителя" aria-label="Вынуть ${esc(s.name)} из родителя">${OUTDENT}</span>` : ''}
+          <span class="tile-edit" role="button" title="Переименовать плитку" aria-label="Переименовать плитку ${esc(s.name)}">${PENCIL}</span>
+          ${PROTECTED.test(s.name) ? '' : `<span class="tile-del" role="button" title="Закрыть сессию" aria-label="Закрыть сессию ${esc(s.name)}">${TRASH}</span>`}
+        </span>
+      </div>
+      <div class="tile-id">${esc(s.name)}</div>
+      <div class="label">Последний запрос</div>
+      <div class="prompt">${s.prompt ? esc(s.prompt) : '<span class="empty">нет</span>'}</div>
+      <div class="label">Что ответил агент</div>
+      <div class="reply">${s.reply ? esc(s.reply) : '<span class="empty">пока нет ответа</span>'}</div>
+    </button>`;
+}
+
+// Метка «Роль · задача» крупно, имя tmux-сессии (адрес для диспетчера) мелко
+function titleHtml(name) {
+  const s = sessions.find(x => x.name === name) || {};
+  const big = s.label || s.title || (DISPATCHER.test(name) ? 'Диспетчер' : name);
+  return esc(big) + (big !== name ? `<span class="sub">${esc(name)}</span>` : '');
+}
+function showTitle() {
+  panelKill.hidden = !selected || PROTECTED.test(selected);
+  if (!selected) { titleEl.textContent = 'Сессия не выбрана'; titleEl.title = ''; return; }
+  titleEl.innerHTML = titleHtml(selected);
+  titleEl.title = titleEl.textContent;
+}
+
+function renderGrid() {
+  if (dragging) return;  // пока плитку тянут, опрос сервера доску не перерисовывает
+  if (sessions.length) markSeen();
+  const byName = {};
+  for (const s of sessions) byName[s.name] = s;
+  // эффективный родитель: только если такая сессия сейчас жива (иначе ребёнок становится корнем — fallback на папку)
+  const parentOf = s => { const p = s.parent && byName[s.parent]; return p && p !== s ? p : null; };
+  const kids = {};  // имя родителя → дети (в порядке имён)
+  for (const s of sessions) { const par = parentOf(s); if (par) (kids[par.name] ||= []).push(s); }
+  for (const n in kids) kids[n].sort((a, b) => a.name.localeCompare(b.name));
+  // колонку задаёт корень дерева (у ребёнка она как у родителя, даже если папка другая)
+  const groups = {};  // проект → корни этого проекта
+  for (const s of sessions) if (!parentOf(s)) (groups[s.project] ||= []).push(s);
+  for (const p in groups) {  // перетаскиванием меняют порядок корней; новые — в конце
+    const ord = order[p] || [], rank = s => { const i = ord.indexOf(s.name); return i < 0 ? Infinity : i; };
+    groups[p].sort((a, b) => rank(a) - rank(b));
+  }
+  // плитки колонки: обход в глубину, корень → его поддерево (отступ до 3 уровней). seen — общий,
+  // чтобы ни одна плитка не попала дважды; по нему же ловим сирот (цикл @parent без корня) ниже
+  const seen = new Set();
+  const tilesFor = roots => {
+    const out = [];
+    const walk = (s, depth) => {
+      if (seen.has(s.name)) return;  // уже показана (защита от цикла в @parent)
+      seen.add(s.name);
+      out.push(tileHtml(s, depth));
+      for (const c of (kids[s.name] || [])) walk(c, Math.min(depth + 1, 3));
+    };
+    roots.forEach(r => walk(r, 0));
+    return out;
+  };
+  const cols = {};  // проект → [html плиток]
+  for (const p of Object.keys(groups)) cols[p] = tilesFor(groups[p]);
+  // сироты: сессии, не попавшие ни в одно дерево (например, цикл @parent без корня) — отдельными корнями,
+  // чтобы ни одна плитка не пропала с доски
+  for (const s of sessions) if (!seen.has(s.name)) { seen.add(s.name); (cols[s.project] ||= []).push(tileHtml(s, 0)); (groups[s.project] ||= []).push(s); }
+  // закреплённые с доски проекты: колонка видна и без сессий (пока пользователь не уберёт крестиком)
+  const pinnedCanNew = {};
+  for (const pp of projects.pinned) { pinnedCanNew[pp.project] = pp.can_new; if (!(pp.project in cols)) { cols[pp.project] = []; groups[pp.project] = []; } }
+  const keys = Object.keys(cols).sort();
+  const sectionsHtml = keys.map(p => {
+    const c = colorOf(p), empty = groups[p].length === 0, canNew = groups[p].some(s => s.can_new) || pinnedCanNew[p];
+    // Подписка — у проекта (колонки), не у плитки. Маленький значок в шапке = и индикатор, и кнопка
+    // смены. Колонки этого Mac и второго Mac (у тех — только host-подписка, напр. Cursor); не сам диспетчер.
+    const subId = PROTECTED.test(p) ? '' : colSub(p, groups[p]);
+    const sm = subId ? subById(subId) : null;
+    const subBadge = sm && sm.icon ? `<button class="group-sub" data-project="${esc(p)}"${sm.color ? ` data-color="${esc(sm.color)}"` : ' style="--g:var(--line)"'} title="Подписка проекта: ${esc(sm.name || subId)} — нажми, чтобы сменить" aria-label="Подписка проекта ${esc(p)}: ${esc(sm.name || subId)}, сменить">${esc(sm.icon)}</button>` : '';
+    return `
+    <section class="group"${c ? ` data-color="${esc(c)}"` : ''}>
+      <h2 class="group-title"><button class="group-color" data-project="${esc(p)}" title="Цвет колонки" aria-label="Цвет колонки ${esc(p)}"></button>${subBadge}<span>${esc(p)}</span>${empty ? `<button class="group-remove" data-project="${esc(p)}" title="Убрать пустую колонку с доски (папку не трогает)" aria-label="Убрать колонку ${esc(p)}">×</button>` : ''}${canNew ? `<button class="group-add" data-project="${esc(p)}" title="Новая сессия в ${esc(p)}" aria-label="Новая сессия в ${esc(p)}">+</button>` : ''}</h2>
+      <div class="tiles" data-group="${esc(p)}">${cols[p].join('')}</div>
+    </section>`;
+  }).join('');
+  grid.innerHTML = (keys.length ? sectionsHtml : '<p class="empty-board">Пока нет ни одной сессии. Добавь проект справа →</p>')
+    + `<button class="add-project" id="add-project" title="Добавить проект на доску">+ проект</button>`;
+}
+
+async function loadSessions() {
+  try {
+    const r = await fetch('/api/sessions');
+    sessions = await r.json();
+    if (selected && !sessions.some(s => s.name === selected) && !(DISPATCHER.test(selected) && disp.running && disp.name === selected)) selectSession(null);
+    renderGrid();
+    showTitle();
+  } catch (e) { /* сервер недоступен, попробуем позже */ }
+  loadMissing();
+  loadDispatcher();
+}
+
+// Голосовой диспетчер: плитки у него нет (с доски ему не пишут), кнопка поднимает его или открывает терминал
+const dispBtn = document.getElementById('disp-btn');
+let disp = { running: false, name: 'dispatcher', resume: false };
+async function loadDispatcher() {
+  try { disp = await (await fetch('/api/dispatcher')).json(); } catch (e) { return; }
+  dispBtn.hidden = false;
+  dispBtn.textContent = disp.running ? 'Открыть диспетчера' : 'Запустить диспетчера';
+  dispBtn.title = disp.running ? `Терминал сессии ${disp.name}`
+    : disp.resume ? 'Поднять диспетчера и продолжить прежний разговор' : 'Прежний разговор не найден: диспетчер начнёт новый';
+}
+function openDispatcher(name) {
+  if (isCollapsed()) setPanel(true);
+  selectSession(name);
+}
+dispBtn.addEventListener('click', async () => {
+  dispBtn.blur();
+  await loadDispatcher();
+  if (disp.running) return openDispatcher(disp.name);
+  dispBtn.disabled = true;
+  try {
+    const r = await post('/api/dispatcher/start', {});
+    disp = { running: true, name: r.name, resume: !!r.resumed };
+    toast(r.started ? (r.resumed ? 'Диспетчер поднят, продолжает прежний разговор' : 'Диспетчер поднят с новым разговором: прежний не найден')
+                    : 'Диспетчер уже запущен');
+    setTimeout(() => openDispatcher(r.name), r.started ? 1500 : 0);  // дать claude запуститься до подключения терминала
+  } catch (err) {
+    toast('Диспетчер не поднялся: ' + err.message);
+  } finally {
+    dispBtn.disabled = false;
+    loadDispatcher();
+  }
+});
+
+// Снимок сессий (пишет сервер доски): после перезагрузки здесь те, что можно поднять
+const restoreBtn = document.getElementById('restore-btn');
+let missing = [];
+async function loadMissing() {
+  try { missing = await (await fetch('/api/missing')).json(); } catch (e) { return; }
+  restoreBtn.hidden = !missing.length;
+  restoreBtn.textContent = `Восстановить сессии (${missing.length})`;
+}
+restoreBtn.addEventListener('click', () => {
+  restoreBtn.blur();
+  if (!missing.length) return;
+  openDlg('Восстановить сессии?', `
+    <div>Этих сессий нет в tmux. Каждая поднимется в своей папке с меткой и подпиской, Claude продолжит прежний разговор.</div>
+    <ul class="dlg-list">${missing.map(m => `<li><b>${esc(m.label || m.name)}</b><span>${esc(m.name)} · ${esc(m.folder)}${m.resume ? '' : ' · разговор выбрать вручную'}</span></li>`).join('')}</ul>`,
+    'Восстановить', false, async () => {
+      let r;
+      try { r = await post('/api/restore', {}); }
+      catch (err) {
+        const bad = err.message.split('\n').filter(l => l.startsWith('✗')).map(l => l.slice(2));
+        toast('Восстановлено не всё: ' + (bad.join('; ') || err.message));
+        loadSessions();
+        return;
+      }
+      toast('Сессии восстановлены');
+      loadSessions();
+    });
+});
+
+function selectSession(name) {
+  const changed = name !== selected;
+  selected = name;
+  if (changed && name && seenReplies[name] === UNREAD) delete seenReplies[name];  // открыл помеченную — прочитана (markSeen запишет)
+  renderGrid();
+  showTitle();
+  if (!changed) return;
+  termEl.hidden = !name;
+  termEmpty.hidden = !!name;
+  loadTerm();
+  editorSessionChanged(name);
+  revealProject();
+}
+
+// При открытой панели колонка выбранной сессии встаёт к левому краю, рядом с терминалом
+function revealProject() {
+  if (!selected || isCollapsed()) return;
+  const tile = [...grid.querySelectorAll('.tile')].find(t => t.dataset.name === selected);
+  if (!tile) return;
+  const left = tile.closest('.group').getBoundingClientRect().left - boardEl.getBoundingClientRect().left;
+  boardEl.scrollTo({ left: boardEl.scrollLeft + left - parseFloat(getComputedStyle(boardEl).paddingLeft), behavior: 'smooth' });
+}
+
+// Терминал подключается к сессии только в раскрытой панели: скрытый iframe меряет себя как 2x1,
+// и tmux ужал бы под него окно сессии.
+function loadTerm() {
+  const want = selected && !isCollapsed() ? TERM_URL + encodeURIComponent(selected) : 'about:blank';
+  if (termEl.dataset.src === want) return;
+  termEl.dataset.src = want;
+  termEl.src = want;
+}
+
+// Окно tmux может быть размером другого клиента (вкладки VS Code) — тогда в панели пустота.
+// Просим сервер отдать размер терминалу доски, когда на него смотрят.
+let fitAt = 0;
+function fitTerm() {
+  if (!selected || isCollapsed() || Date.now() - fitAt < 1000) return;
+  fitAt = Date.now();
+  fetch('/api/fit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: selected }) }).catch(() => {});
+}
+termEl.addEventListener('mouseenter', fitTerm);
+termEl.addEventListener('load', () => setTimeout(fitTerm, 1500));
+window.addEventListener('focus', fitTerm);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fitTerm(); });
+
+document.getElementById('grid').addEventListener('click', e => {
+  const del = e.target.closest('.tile-del');
+  if (del) { e.stopPropagation(); askKill(del.closest('.tile').dataset.name); return; }
+  const lamp = e.target.closest('.lamp');
+  if (lamp) { e.stopPropagation(); setRead(lamp.closest('.tile').dataset.name, lamp.classList.contains('on')); return; }
+  const unb = e.target.closest('.tile-unnest');
+  if (unb) { e.stopPropagation(); unnest(unb.closest('.tile').dataset.name); return; }
+  const edit = e.target.closest('.tile-edit');
+  if (edit) { e.stopPropagation(); askLabel(edit.closest('.tile').dataset.name); return; }
+  const sw = e.target.closest('.group-sub');
+  if (sw) { sw.blur(); askSwitchProjectSub(sw.dataset.project); return; }
+  const add = e.target.closest('.group-add');
+  if (add) { add.blur(); askNew(add.dataset.project); return; }
+  const rem = e.target.closest('.group-remove');
+  if (rem) { rem.blur(); removeProject(rem.dataset.project); return; }
+  const addProj = e.target.closest('.add-project');
+  if (addProj) { addProj.blur(); askProject(); return; }
+  const color = e.target.closest('.group-color');
+  if (color) { color.blur(); askColor(color.dataset.project); return; }
+  const tile = e.target.closest('.tile');
+  if (tile) {
+    tile.blur();
+    selectSession(tile.dataset.name);
+    // Двойной клик раскрывает панель с терминалом сессии. Не через dblclick: первый клик
+    // перерисовывает плитки, и браузер не считает клики по новой плитке двойным.
+    if (e.detail === 2 && isCollapsed()) setPanel(true);
+  }
+});
+
+// Сворачивание панели: видна только кнопка
+function isCollapsed() { return panelEl.classList.contains('collapsed'); }
+function setPanel(open) {
+  // свёрнутая панель не бывает на весь экран, но выбор запомнен: раскроется так же, как сворачивали
+  setFull(open && fullPref, false);
+  panelEl.classList.toggle('collapsed', !open);
+  panelToggle.textContent = open ? '▸' : '◂';
+  panelToggle.title = open ? 'Свернуть (или пробел+Tab: зажми пробел, нажми Tab)' : 'Развернуть (или пробел+Tab)';
+  loadTerm();
+  revealProject();
+  if (open) setTimeout(fitTerm, 300);
+  else if (panelEl.contains(document.activeElement)) document.activeElement.blur();  // иначе фокус остался бы в скрытой панели и пробел не открыл бы диктовку
+}
+panelToggle.addEventListener('click', () => setPanel(isCollapsed()));
+
+// На весь экран и обратно — кнопкой. Выбор запоминается: терминал любой сессии
+// раскрывается так же, как был, когда панель свернули
+let fullPref = false;
+try { fullPref = localStorage.getItem('panelFull') === '1'; } catch (e) {}
+function isFull() { return panelEl.classList.contains('full'); }
+function setFull(on, remember = true) {
+  if (remember) {
+    fullPref = on;
+    try { localStorage.setItem('panelFull', on ? '1' : '0'); } catch (e) {}
+  }
+  const was = isFull();
+  panelEl.classList.toggle('full', on);
+  panelFull.textContent = on ? '⤡' : '⤢';
+  panelFull.title = panelFull.ariaLabel = on ? 'Вернуть в панель' : isCollapsed() ? 'Открыть на весь экран' : 'На весь экран';
+  if (on !== was) { fitAt = 0; if (on) setTimeout(fitTerm, 300); }
+}
+panelFull.addEventListener('click', e => {
+  e.currentTarget.blur();
+  if (isCollapsed()) { setFull(true); setPanel(true); }  // в свёрнутой панели — сразу открыть на весь экран
+  else setFull(!isFull());
+});
+
+// Ширина панели: тянуть за левый край, от узкой до всего экрана, запоминается.
+// Двойной клик по краю возвращает ширину по умолчанию. Ключ новый: старую ширину не наследуем
+const PANEL_MIN = 320;
+function setPanelWidth(w) {
+  w = Math.round(Math.max(PANEL_MIN, Math.min(w, document.querySelector('.layout').clientWidth)));
+  panelEl.style.setProperty('--panel-w', w + 'px');
+  return w;
+}
+try { const w = +localStorage.getItem('panelWidthSet'); if (w) setPanelWidth(w); } catch (e) {}
+const resizer = document.getElementById('resizer');
+resizer.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  resizer.setPointerCapture(e.pointerId);
+  document.body.classList.add('resizing');
+});
+resizer.addEventListener('pointermove', e => {
+  if (!resizer.hasPointerCapture(e.pointerId)) return;
+  setPanelWidth(panelEl.getBoundingClientRect().right - e.clientX);
+});
+function endResize(e) {
+  if (!document.body.classList.contains('resizing')) return;
+  document.body.classList.remove('resizing');
+  const w = parseInt(panelEl.style.getPropertyValue('--panel-w'));
+  try { if (w) localStorage.setItem('panelWidthSet', w); } catch (err) {}
+  fitAt = 0;
+  fitTerm();
+}
+resizer.addEventListener('pointerup', endResize);
+resizer.addEventListener('lostpointercapture', endResize);
+resizer.addEventListener('dblclick', () => {
+  panelEl.style.removeProperty('--panel-w');
+  try { localStorage.removeItem('panelWidthSet'); } catch (e) {}
+  fitAt = 0;
+  fitTerm();
+  revealProject();
+});
+
+// Голосовой ввод: запись в браузере, распознавание на сервере локальным Whisper
+let recorder = null;
+let recTarget = null;   // поле, куда попадёт распознанный текст
+let onRecDone = null;   // вызывается, когда текст распознан или не получился
+function setRecording(on) { recording = on; }
+async function startRec(target, done = null) {
+  if (recording) return;
+  recTarget = target;
+  onRecDone = done;
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Запись звука недоступна в этом браузере'); if (done) done(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast('Нет доступа к микрофону'); if (done) done(); return; }
+  const chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+  recorder.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    const field = recTarget, done = onRecDone;
+    if (!chunks.length) { if (done) done(); return; }
+    let text = '';
+    try {
+      const r = await fetch('/api/transcribe', { method: 'POST', body: new Blob(chunks, { type: recorder.mimeType }) });
+      const data = await r.json();
+      if (r.ok && data.text) text = data.text;
+      else toast('Не распознал: ' + (data.error || 'пусто'));
+    } catch (e) { toast('Нет связи с сервером'); }
+    if (done) done(text);
+    else if (text) field.value = (field.value ? field.value + ' ' : '') + text;
+  };
+  recorder.start();
+  setRecording(true);
+}
+function stopRec() {
+  if (!recording) return;
+  setRecording(false);
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+function dictate() {
+  if (!selected) { toast('Сначала выбери сессию'); return; }
+  if (!quickOpen()) openQuick();
+}
+micBtn.addEventListener('click', e => { e.currentTarget.blur(); dictate(); });
+
+// Окно по центру: пробел при выбранной сессии открывает его и начинает запись,
+// второй пробел останавливает, текст можно поправить, Enter отправляет.
+const quickEl = document.getElementById('quick');
+const quickText = document.getElementById('quick-text');
+const quickState = document.getElementById('quick-state');
+function quickOpen() { return quickEl.classList.contains('open'); }
+function setQuickState(text, rec = false) {
+  quickState.textContent = text;
+  quickState.classList.toggle('rec', rec);
+}
+// Черновик на лету: пока идёт запись, браузер показывает текст сразу,
+// после остановки его заменяет точный текст из Whisper.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let live = null;
+let quickDraft = '';
+let quickPrefix = '';   // текст, который уже был в окне до этой записи
+function startLive() {
+  if (!SR) return;
+  live = new SR();
+  live.lang = 'ru-RU';
+  live.continuous = true;
+  live.interimResults = true;
+  live.onresult = ev => {
+    let t = '';
+    for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+    if (recording) quickText.value = (quickPrefix + t).trim();
+  };
+  live.onend = () => { if (recording && live) try { live.start(); } catch (e) {} };
+  live.onerror = () => {};
+  try { live.start(); } catch (e) { live = null; }
+}
+function stopLive() {
+  if (!live) return;
+  live.onend = null;
+  try { live.abort(); } catch (e) {}
+  live = null;
+}
+
+function openQuick() {
+  quickText.value = '';
+  document.getElementById('quick-to').innerHTML = titleHtml(selected);
+  quickEl.classList.add('open');
+  listen();
+}
+function listen() {
+  quickPrefix = quickText.value.trim() ? quickText.value.trim() + ' ' : '';
+  quickDraft = '';
+  quickText.blur();
+  quickText.classList.add('draft');
+  setQuickState('● Слушаю', true);
+  startLive();
+  startRec(quickText, text => {
+    stopLive();
+    quickText.value = text ? quickPrefix + text : (quickDraft || quickText.value);
+    quickText.classList.remove('draft');
+    setQuickState('Можно править');
+    quickText.focus();
+    quickText.setSelectionRange(quickText.value.length, quickText.value.length);
+  });
+}
+function closeQuick() {
+  stopLive();
+  if (recording) { onRecDone = null; stopRec(); }
+  quickEl.classList.remove('open');
+}
+async function sendQuick() {
+  const text = quickText.value.trim();
+  if (!text || !selected) return;
+  try {
+    const r = await fetch('/api/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: selected, text })
+    });
+    const data = await r.json();
+    if (r.ok && data.ok) {
+      toast('Отправлено в ' + selected);
+      closeQuick();
+      setTimeout(loadSessions, 800);
+    } else toast('Не отправлено: ' + (data.error || data.out || 'ошибка'));
+  } catch (e) { toast('Нет связи с сервером'); }
+}
+quickEl.addEventListener('click', e => { if (e.target === quickEl) closeQuick(); });
+quickText.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!recording) sendQuick(); }
+});
+
+// Окно подтверждения в самой доске: закрыть сессию, создать новую
+const dlgEl = document.getElementById('dlg');
+const dlgForm = document.getElementById('dlg-form');
+const dlgTitle = document.getElementById('dlg-title');
+const dlgBody = document.getElementById('dlg-body');
+const dlgOk = document.getElementById('dlg-ok');
+let dlgAction = null;
+function dlgOpen() { return dlgEl.classList.contains('open'); }
+function openDlg(title, body, ok, danger, action) {
+  dlgTitle.textContent = title;
+  dlgBody.innerHTML = body;
+  dlgOk.textContent = ok;
+  dlgOk.className = 'btn ' + (danger ? 'danger' : 'primary');
+  dlgOk.disabled = false;
+  dlgAction = action;
+  dlgEl.classList.add('open');
+  (dlgBody.querySelector('input') || dlgOk).focus();
+}
+function closeDlg() { dlgEl.classList.remove('open'); dlgAction = null; }
+dlgForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!dlgAction || dlgOk.disabled) return;
+  dlgOk.disabled = true;
+  try { if (await dlgAction() !== false) closeDlg(); }
+  finally { dlgOk.disabled = false; }
+});
+document.getElementById('dlg-cancel').addEventListener('click', closeDlg);
+dlgEl.addEventListener('click', e => { if (e.target === dlgEl) closeDlg(); });
+
+// Куда печатает пользователь: в таких местах пробел — это пробел. У Monaco поле ввода бывает не textarea
+const isTyping = el => !!el.closest('textarea, input, select, .monaco-editor');
+
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'ошибка сервера');
+  return j;
+}
+
+// Закрыть сессию прямо из открытого терминала, не сворачивая панель
+panelKill.innerHTML = TRASH;
+panelKill.addEventListener('click', () => { panelKill.blur(); if (selected) askKill(selected); });
+
+function askKill(name) {
+  const s = sessions.find(x => x.name === name);
+  if (!s) return;
+  const busy = s.state === 'busy';
+  openDlg('Закрыть сессию?', `
+    <div class="dlg-label">${esc(s.label || s.title || s.name)}</div>
+    <div class="dlg-meta"><span>${esc(s.name)}</span><span class="pill ${esc(s.state)}">${STATE_LABEL[s.state] || esc(s.state)}</span></div>
+    ${busy ? '<div class="dlg-warn">Агент сейчас работает: задача оборвётся на середине.</div>' : ''}
+    <div>Claude в сессии завершится, вкладка в VS Code закроется. Вернуть сессию нельзя.</div>`,
+    busy ? 'Всё равно закрыть' : 'Закрыть', true, async () => {
+      try { await post('/api/kill', { name }); }
+      catch (err) { toast('Не удалось закрыть: ' + err.message); return false; }
+      if (selected === name) selectSession(null);
+      toast('Сессия ' + name + ' закрыта');
+      loadSessions();
+    });
+}
+
+// Плитки перетаскиваются вверх-вниз внутри своей колонки. Порядок хранится на сервере
+// (~/.config/sess/order.json), поэтому одинаковый в браузере и во вкладке VS Code
+let order = {};
+let dragging = null;
+fetch('/api/order').then(r => r.json()).then(o => { order = o; renderGrid(); }).catch(() => {});
+// Перетаскивание плитки: центр другой плитки — вложить (сабтерминал, @parent, в любой колонке);
+// верх/низ края корневой плитки в своей колонке — поменять порядок; шапка или пустое поле колонки —
+// вынуть из родителя. dropMode запоминается на dragover, применяется на dragend.
+let dropMode = null, dropTarget = null;  // 'reorder' | 'nest' | 'unnest'
+const dragHint = document.createElement('div');
+dragHint.id = 'drag-hint';
+document.body.appendChild(dragHint);
+const byNameMap = () => { const m = {}; for (const s of sessions) m[s.name] = s; return m; };
+// цель — потомок перетаскиваемой? (нельзя вложить плитку в её собственного потомка — был бы цикл)
+function isDescendant(targetName, dragName) {
+  const m = byNameMap(); let cur = m[targetName], g = 0;
+  while (cur && g++ < 100) { if (cur.name === dragName) return true; const par = cur.parent && m[cur.parent]; cur = par && par !== cur ? par : null; }
+  return false;
+}
+function clearDropHints() {
+  grid.querySelectorAll('.nest-target').forEach(t => t.classList.remove('nest-target'));
+  grid.querySelectorAll('.col-unnest').forEach(t => t.classList.remove('col-unnest'));
+  dragHint.style.display = 'none';
+}
+function showHint(text, x, y) { dragHint.textContent = text; dragHint.style.display = 'block'; dragHint.style.left = (x + 14) + 'px'; dragHint.style.top = (y + 16) + 'px'; }
+
+grid.addEventListener('dragstart', e => {
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+  dragging = tile; dropMode = null; dropTarget = null;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', tile.dataset.name);
+  requestAnimationFrame(() => tile.classList.add('dragging'));  // снимок для курсора берётся с непрозрачной плитки
+});
+grid.addEventListener('dragover', e => {
+  if (!dragging) return;
+  const name = dragging.dataset.name, hasParent = !!(byNameMap()[name] || {}).parent;
+  clearDropHints();
+  // 1) центр другой плитки — вложить (узкая средняя зона, чтобы края и зазоры оставались под перестановку)
+  const overTile = e.target.closest('.tile');
+  if (overTile && overTile !== dragging) {
+    const rect = overTile.getBoundingClientRect(), rel = (e.clientY - rect.top) / rect.height, tgt = overTile.dataset.name;
+    if (rel > 0.3 && rel < 0.7 && !isDescendant(tgt, name)) {
+      e.preventDefault();
+      dropMode = 'nest'; dropTarget = overTile; overTile.classList.add('nest-target');
+      const t = byNameMap()[tgt] || {};
+      showHint('Сабтерминал → ' + (t.label || t.title || tgt), e.clientX, e.clientY);
+      return;
+    }
+  }
+  // 2) шапка колонки — вынуть из родителя (тело колонки оставляем под перестановку)
+  const overHead = e.target.closest('.group-title');
+  if (overHead && hasParent) {
+    e.preventDefault();
+    dropMode = 'unnest'; dropTarget = null; overHead.closest('.group').classList.add('col-unnest');
+    showHint('Вынуть из родителя', e.clientX, e.clientY);
+    return;
+  }
+  // 3) остальная площадь своей колонки (края плиток и зазоры) — встать на это место в порядке колонки:
+  //    корневая плитка переставляется, дочерняя при этом ещё и выходит из родителя (становится корневой)
+  const overTiles = e.target.closest('.tiles');
+  if (overTiles && overTiles === dragging.parentElement) {
+    e.preventDefault();
+    dropMode = 'reorder'; dropTarget = null;
+    const sibs = [...overTiles.children].filter(t => t !== dragging && !t.classList.contains('child'));
+    const before = sibs.find(t => { const r = t.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    if (before) { if (dragging.nextElementSibling !== before) overTiles.insertBefore(dragging, before); }
+    else if (overTiles.lastElementChild !== dragging) overTiles.appendChild(dragging);
+    return;
+  }
+  dropMode = null; dropTarget = null;
+});
+grid.addEventListener('drop', e => { if (dragging) e.preventDefault(); });
+grid.addEventListener('dragend', async () => {
+  if (!dragging) return;
+  const el = dragging, mode = dropMode, target = dropTarget, name = el.dataset.name;
+  const wasChild = el.classList.contains('child');
+  el.classList.remove('dragging');
+  clearDropHints();
+  dragging = null; dropMode = null; dropTarget = null;
+  if (mode === 'nest' && target) return void setParent(name, target.dataset.name);
+  if (mode === 'unnest') return void setParent(name, '');
+  if (mode === 'reorder') {
+    const list = el.parentElement, group = list.dataset.group;
+    // дочернюю считаем вместе с корневыми — она встаёт ровно на то место, куда брошена
+    const names = [...list.children].filter(t => t === el || !t.classList.contains('child')).map(t => t.dataset.name);
+    if (wasChild) {
+      // вынуть из родителя и закрепить позицию в порядке колонки
+      order[group] = names;
+      try { await post('/api/parent', { name, parent: '' }); order = await post('/api/order', { group, names }); }
+      catch (err) { toast('Не получилось: ' + err.message); }
+      await loadSessions();
+      return;
+    }
+    const changed = JSON.stringify(names) !== JSON.stringify(order[group] || []);
+    order[group] = names;
+    renderGrid();
+    if (changed) { try { order = await post('/api/order', { group, names }); } catch (err) { toast('Порядок не сохранился: ' + err.message); } }
+    return;
+  }
+  renderGrid();  // ничего не вышло — вернуть вид из данных
+});
+// Сменить родителя (drag-вложение) или вынуть (крестик-колонка, кнопка ⤴): пусто → sess parent name -
+async function setParent(name, parent) {
+  try { await post('/api/parent', { name, parent }); }
+  catch (err) { toast('Не получилось: ' + err.message); }
+  await loadSessions();
+}
+const unnest = name => setParent(name, '');
+
+// Название плитки — метка сессии (sess label): её видно и во вкладке VS Code, и диспетчеру.
+// Пустое поле возвращает автоматическое название
+function askLabel(name) {
+  const s = sessions.find(x => x.name === name);
+  if (!s) return;
+  openDlg('Название плитки', `
+    <div class="dlg-meta"><span>${esc(name)}</span></div>
+    <input id="dlg-label" maxlength="80" autocomplete="off" value="${esc(s.manual ? s.label : '')}" placeholder="${esc(s.auto || 'Роль · задача')}">
+    <div class="hint">Пусто — название подберётся само${s.auto ? ': «' + esc(s.auto) + '»' : ''}.</div>`,
+    'Сохранить', false, async () => {
+      const label = document.getElementById('dlg-label').value.trim();
+      try { await post('/api/label', { name, label }); }
+      catch (err) { toast('Не удалось переименовать: ' + err.message); return false; }
+      loadSessions();
+    });
+}
+
+// Корень дерева сессии (вверх по @parent, пока родитель жив) — по нему сессия относится к колонке
+function rootOf(s, byName) {
+  let cur = s; const seen = new Set();
+  while (cur && cur.parent && byName[cur.parent] && byName[cur.parent] !== cur && !seen.has(cur.name)) {
+    seen.add(cur.name); cur = byName[cur.parent];
+  }
+  return cur;
+}
+// Все сессии колонки проекта p (корни и их сабтерминалы — у ребёнка колонка как у корня)
+function membersOf(p) {
+  const byName = {}; for (const s of sessions) byName[s.name] = s;
+  return sessions.filter(s => { const r = rootOf(s, byName); return r && r.project === p; });
+}
+const subById = id => allSubs.find(x => x.id === id);
+const hostOfCol = p => (p.includes(' · ') ? p.split(' · ')[1] : '');  // «proj · mac2» → mac2, локальная колонка → ''
+// Подписка колонки. Колонка этого Mac: закреплённая у проекта → @sub живой сессии → дефолт по папке.
+// Колонка второго Mac: только @sub живой сессии и только host-подписка того же Mac (локальную не навязываем).
+function colSub(p, roots) {
+  const host = hostOfCol(p);
+  if (host) {
+    const pin = (projects.pinned.find(x => x.project === p) || {}).sub;  // закреплённая host-подписка колонки
+    if (pin && (subById(pin) || {}).host === host) return pin;
+    const r = (roots || []).find(s => s.sub && (subById(s.sub) || {}).host === host);
+    return r ? r.sub : '';
+  }
+  const pin = (projects.pinned.find(x => x.project === p) || {}).sub;
+  if (pin) return pin;
+  const r = (roots || []).find(s => s.sub);
+  return r ? r.sub : guessSub(p);
+}
+
+// Смена подписки ВСЕГО проекта (колонки): закрывает все его сессии и поднимает один чистый
+// терминал под новой подпиской в папке проекта. История всех сессий проекта обнуляется.
+async function askSwitchProjectSub(p, preselectSub) {
+  if (!allSubs.length) await loadSubs();
+  const members = membersOf(p);
+  const byName = {}; for (const s of sessions) byName[s.name] = s;
+  const roots = members.filter(s => { const par = s.parent && byName[s.parent]; return !(par && par !== s); });
+  const ord = order[p] || [];
+  roots.sort((a, b) => { const i = ord.indexOf(a.name), j = ord.indexOf(b.name); return (i < 0 ? 1e9 : i) - (j < 0 ? 1e9 : j); });
+  const primary = roots[0] || members[0] || null;
+  const host = hostOfCol(p);
+  pickHost = host;  // форма «+ добавить» из этого списка по умолчанию заведёт подписку того же Mac
+  const curId = colSub(p, roots);
+  const others = allSubs.filter(x => x.id !== curId && (x.host || '') === host);  // подписки того же Mac
+  const curName = (allSubs.find(x => x.id === curId) || {}).name || curId || '—';
+  const busy = members.filter(s => s.state === 'busy').length;
+  const pre = preselectSub && others.some(x => x.id === preselectSub) ? preselectSub : (others[0] || {}).id || '';
+  const list = `<div class="dlg-label">Сейчас у проекта: ${esc(curName)}. Поднять под подпиской:</div>` + subPickList('sub', others, pre, false);
+  const warn = members.length
+    ? `<div class="dlg-warn" style="margin-top:12px">⚠ История разговора во всех сессиях проекта обнулится — проект начнёт с чистого листа.`
+      + ` Закроются все его терминалы (${members.length}) и поднимется один новый.`
+      + (busy ? ` Сейчас работают: ${busy} — текущие шаги прервутся.` : '') + `</div>`
+    : `<div class="hint" style="margin-top:12px">В колонке нет сессий — просто сменю подписку проекта по умолчанию.</div>`;
+  openDlg('Сменить подписку проекта · ' + esc(p), list + warn, members.length ? 'Сменить и обнулить' : 'Сменить', !!members.length, async () => {
+    const sub = (dlgBody.querySelector('input[name=sub]:checked') || {}).value || '';
+    if (!sub) { toast('Выбери подписку'); return false; }
+    let r;
+    try {
+      r = await post('/api/switch-project-sub', {
+        project: p, sub, names: members.map(s => s.name),
+        name: primary ? primary.name : '', path: primary ? primary.path : '',
+        label: primary && primary.manual ? primary.label : ''
+      });
+    } catch (err) { toast('Не удалось: ' + err.message); return false; }
+    toast('Подписка проекта сменена' + (r.closed ? `, закрыто терминалов: ${r.closed}` : ''));
+    await loadSessions();
+    if (r.name) selectSession(r.name);
+    if (r.name && isCollapsed()) setPanel(true);
+  });
+  reopenSubPicker = sel => askSwitchProjectSub(p, sel);
+}
+
+// Цвет колонки — по проекту: у «proj · mac2» тот же, что у proj
+const COLORS = { red: 'Красный', coral: 'Коралловый', orange: 'Оранжевый', yellow: 'Жёлтый', lime: 'Лаймовый', green: 'Зелёный', teal: 'Бирюзовый', cyan: 'Голубой', blue: 'Синий', indigo: 'Индиго', violet: 'Фиолетовый', magenta: 'Пурпурный', pink: 'Розовый', brown: 'Коричневый', slate: 'Сизый', gray: 'Серый' };
+let colors = {};
+let projects = { pinned: [], candidates: [] };  // закреплённые на доске проекты и кандидаты из ~/Code
+const loadProjects = () => fetch('/api/projects').then(r => r.json()).then(j => { projects = j; renderGrid(); }).catch(() => {});
+let allSubs = [];  // подписки/аккаунты: выбор при создании и смене
+const loadSubs = () => fetch('/api/subscriptions').then(r => r.json()).then(j => { allSubs = Array.isArray(j) ? j : []; }).catch(() => {});
+loadSubs();
+// Один список выбора подписки: радио + у каждой кнопки «изменить»/«удалить», внизу «+ добавить».
+// Клики по ним ловит делегат на dlgBody (ниже), чтобы не перепривязывать после каждого openDlg.
+function subPickList(radioName, items, checkedId, withAuto, autoLabel) {
+  const auto = withAuto ? `<li class="sub-row"><label><input type="radio" name="${radioName}" value=""${!checkedId ? ' checked' : ''}> ${esc(autoLabel || 'По папке (авто)')}</label></li>` : '';
+  const rows = items.map(x => `<li class="sub-row"><label><input type="radio" name="${radioName}" value="${esc(x.id)}"${x.id === checkedId ? ' checked' : ''}> ${esc(x.name)}${x.tool && x.tool !== 'claude' ? ` <span class="sub-tool">${esc(x.tool)}</span>` : ''}</label><span class="sub-acts"><button type="button" class="sub-edit" data-id="${esc(x.id)}" title="Изменить" aria-label="Изменить подписку ${esc(x.name)}">${PENCIL}</button>${x.id === 'personal' ? '' : `<button type="button" class="sub-del" data-id="${esc(x.id)}" title="Удалить" aria-label="Удалить подписку ${esc(x.name)}">${TRASH}</button>`}</span></li>`).join('');
+  return `<ul class="dlg-list proj-pick sub-pick">${auto}${rows}<li><button type="button" class="add-sub-btn">＋ Добавить новую подписку</button></li></ul>`;
+}
+// Радиокнопки выбора подписки для диалогов (withAuto — вариант «по папке», когда явный выбор не нужен)
+function subRadios(selId, withAuto) {
+  // проект создаётся на этом Mac — предлагаем только локальные подписки (host-подписки второго Mac сюда не годятся)
+  return `<div class="dlg-label" style="margin-top:12px">Подписка</div>` + subPickList('dsub', allSubs.filter(x => !x.host), selId || '', withAuto);
+}
+// Подписка по умолчанию для колонки: закреплённая у проекта, иначе одноимённая Claude-подписка этого Mac
+// (проект work → подписка work, как subs.default_id на сервере), иначе первая
+function guessSub(project) {
+  const st = (projects.pinned.find(p => p.project === project) || {}).sub;
+  if (st) return st;
+  const u = allSubs.find(s => !s.host && (s.tool || 'claude') === 'claude' && s.id.toLowerCase() === String(project).toLowerCase());
+  return u ? u.id : (allSubs[0] || {}).id || '';
+}
+// Делегат на всех списках выбора подписки: «+ добавить», «изменить», «удалить». reopenSubPicker —
+// как вернуться к текущему списку (его ставят askProject/askSwitchProjectSub).
+let reopenSubPicker = null;
+let pickHost = '';   // на каком Mac заводить подписку из открытого списка (хост для колонки второго Mac)
+let subOpts = null;  // что доступно для новой подписки: установленные CLI, модели Ollama, список вторых Mac
+const loadSubOpts = (host) => fetch('/api/sub-options' + (host ? '?host=' + encodeURIComponent(host) : ''))
+  .then(r => r.json()).then(j => { subOpts = j; }).catch(() => { subOpts = {}; });
+dlgBody.addEventListener('click', e => {
+  const add = e.target.closest('.add-sub-btn');
+  if (add) { e.preventDefault(); askAddSub(id => reopenSubPicker && reopenSubPicker(id)); return; }
+  const ed = e.target.closest('.sub-edit');
+  if (ed) { e.preventDefault(); askEditSub(ed.dataset.id, () => reopenSubPicker && reopenSubPicker()); return; }
+  const dl = e.target.closest('.sub-del');
+  if (dl) { e.preventDefault(); askDeleteSub(dl.dataset.id, () => reopenSubPicker && reopenSubPicker()); return; }
+});
+const subSwatch = (cur) => (cc, nn) => `<label data-color="${cc}" title="${esc(nn)}"${cc ? '' : ' style="border-style:dashed"'}><input type="radio" name="scolor" value="${cc}" aria-label="${esc(nn)}"${cc === (cur || '') ? ' checked' : ''}>${cc ? '' : '×'}</label>`;
+const swatchesHtml = (cur) => `<div class="swatches">${subSwatch(cur)('', 'Без цвета')}${Object.entries(COLORS).map(([cc, nn]) => subSwatch(cur)(cc, nn)).join('')}</div>`;
+
+// Поля, зависящие от типа подписки
+function subTypeFields(t) {
+  const o = subOpts || {};
+  if (t === 'ollama') {
+    const oll = o.ollama || {};
+    if (!oll.installed) return `<div class="dlg-warn">Ollama не установлена.</div>`;
+    const models = oll.models || [];
+    const opts = models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') || '<option value="">нет моделей — сначала ollama pull …</option>';
+    return `<div class="dlg-label" style="margin-top:8px">Модель</div><select id="sub-model">${opts}</select>
+      <div class="dlg-label" style="margin-top:8px">Режим</div>
+      <ul class="dlg-list proj-pick">
+        <li><label><input type="radio" name="omode" value="chat" checked> Чат (ollama run)</label></li>
+        <li><label><input type="radio" name="omode" value="claude"> Claude Code на Ollama</label></li>
+      </ul>${!oll.serve ? '<div class="hint">⚠ ollama serve сейчас не отвечает — подними его (ollama serve) до запуска сессии.</div>' : ''}`;
+  }
+  if (t === 'codex') { const c = o.codex || {};
+    return c.installed ? `<div class="hint">Codex CLI найден. Своя папка конфига; вход — в первом терминале: <b>codex login</b>.</div>`
+      : `<div class="dlg-warn">Codex CLI не установлен. Поставь и повтори:<br><code>${esc(c.install || '')}</code></div>`; }
+  if (t === 'cursor') { const c = o.cursor || {};
+    return c.installed ? `<div class="hint">Cursor CLI найден. Вход — в первом терминале.</div>`
+      : `<div class="dlg-warn">Cursor CLI не установлен. Поставь и повтори:<br><code>${esc(c.install || '')}</code></div>`; }
+  if (t === 'custom') return `<div class="dlg-label" style="margin-top:8px">Команда запуска</div>
+      <input id="sub-cmd" autocomplete="off" placeholder="например: my-agent --flag">
+      <div class="dlg-label" style="margin-top:8px">Переменные окружения (по строке KEY=VALUE)</div>
+      <textarea id="sub-env" style="height:70px" placeholder="FOO=bar"></textarea>`;
+  return `<div class="hint">Ещё один аккаунт Claude: своя папка конфига; вход — в первом терминале (Claude попросит <b>/login</b>).</div>`;
+}
+
+// Пункты «Тип» под выбранный Mac. Второй Mac: только Cursor и своя команда (claude/ollama/codex
+// там не заводим — у них свой вход/папки на том Mac). Этот Mac — все типы.
+function typeOptsFor(host) {
+  const o = subOpts || {};
+  const topt = (v, label, ok) => `<option value="${v}"${ok ? '' : ' disabled'}>${label}${ok ? '' : ' — не установлен'}</option>`;
+  if (host) return topt('cursor', 'Cursor agent', (o.cursor || {}).installed) + topt('custom', 'Своя команда', true);
+  return topt('claude', 'Аккаунт Claude', true) + topt('ollama', 'Локальная модель (Ollama)', (o.ollama || {}).installed)
+    + topt('codex', 'Codex (OpenAI)', (o.codex || {}).installed) + topt('cursor', 'Cursor agent', (o.cursor || {}).installed)
+    + topt('custom', 'Своя команда', true);
+}
+const defaultType = host => host ? ((subOpts && subOpts.cursor && subOpts.cursor.installed) ? 'cursor' : 'custom') : 'claude';
+const hostNote = host => host && subOpts && subOpts.reachable === false
+  ? `<div class="dlg-warn">${esc(subOpts.error || 'нет связи со вторым Mac')}</div>` : '';
+
+// Форма «Новая подписка» любого типа. Сверху — выбор Mac (этот или второй: напр. Cursor стоит
+// только на втором). Сервер собирает команду/env; для второго Mac сессии поднимаются там по ssh.
+// onCreated(newId) — вернуться к списку выбора с уже выбранной новой.
+async function askAddSub(onCreated) {
+  const startHost = pickHost || '';
+  await loadSubOpts(startHost);
+  const macs = (subOpts && subOpts.hosts) || [];
+  const hostSel = macs.length
+    ? `<div class="dlg-label">Компьютер</div><select id="sub-host"><option value="">этот Mac</option>`
+      + macs.map(h => `<option value="${esc(h)}"${h === startHost ? ' selected' : ''}>${esc(h)} · второй Mac</option>`).join('') + `</select>`
+    : '';
+  openDlg('Новая подписка', `
+    ${hostSel}
+    <div id="sub-host-note">${hostNote(startHost)}</div>
+    <div class="dlg-label"${hostSel ? ' style="margin-top:10px"' : ''}>Тип</div>
+    <select id="sub-type">${typeOptsFor(startHost)}</select>
+    <div id="sub-type-fields">${subTypeFields(defaultType(startHost))}</div>
+    <div class="dlg-label" style="margin-top:10px">Название</div>
+    <input id="sub-name" maxlength="40" autocomplete="off" placeholder="например: Работа">
+    <div class="dlg-label" style="margin-top:10px">Буква значка</div>
+    <input id="sub-icon" maxlength="2" autocomplete="off" placeholder="Р" style="width:84px">
+    <div class="dlg-label" style="margin-top:10px">Цвет значка</div>
+    ${swatchesHtml('')}`,
+    'Создать подписку', false, async () => {
+      const host = (document.getElementById('sub-host') || {}).value || '';
+      const type = document.getElementById('sub-type').value;
+      const name = document.getElementById('sub-name').value.trim();
+      const icon = document.getElementById('sub-icon').value.trim();
+      const color = (dlgBody.querySelector('input[name=scolor]:checked') || {}).value || '';
+      if (!name || !icon) { toast('Впиши название и букву'); return false; }
+      const body = { type, host, name, icon, color };
+      if (type === 'ollama') { body.model = (document.getElementById('sub-model') || {}).value || ''; body.mode = (dlgBody.querySelector('input[name=omode]:checked') || {}).value || 'chat'; }
+      if (type === 'custom') { body.command = (document.getElementById('sub-cmd') || {}).value || ''; body.env = (document.getElementById('sub-env') || {}).value || ''; }
+      let r;
+      try { r = await post('/api/subscriptions/add', body); }
+      catch (err) { toast('Не удалось: ' + err.message); return false; }
+      await loadSubs(); renderGrid();
+      toast('Подписка «' + ((r.sub && r.sub.name) || name) + '» создана');
+      if (onCreated) { onCreated((r.sub && r.sub.id) || ''); return false; }
+    });
+  const typeSel = document.getElementById('sub-type');
+  const redrawFields = () => { document.getElementById('sub-type-fields').innerHTML = subTypeFields(typeSel.value); };
+  if (typeSel) typeSel.onchange = redrawFields;
+  const hostSelEl = document.getElementById('sub-host');
+  if (hostSelEl) hostSelEl.onchange = async () => {
+    await loadSubOpts(hostSelEl.value);  // CLI проверяем на выбранном Mac (второй — по ssh)
+    typeSel.innerHTML = typeOptsFor(hostSelEl.value);
+    typeSel.value = defaultType(hostSelEl.value);
+    redrawFields();
+    document.getElementById('sub-host-note').innerHTML = hostNote(hostSelEl.value);
+  };
+}
+// Изменить подписку: только подпись/буква/цвет (тип и команду не трогаем)
+function askEditSub(id, onDone) {
+  const s = allSubs.find(x => x.id === id);
+  if (!s) return;
+  openDlg('Изменить подписку', `
+    <div class="dlg-label">Название</div>
+    <input id="sub-name" maxlength="40" autocomplete="off" value="${esc(s.name)}">
+    <div class="dlg-label" style="margin-top:10px">Буква значка</div>
+    <input id="sub-icon" maxlength="2" autocomplete="off" value="${esc(s.icon || '')}" style="width:84px">
+    <div class="dlg-label" style="margin-top:10px">Цвет значка</div>
+    ${swatchesHtml(s.color || '')}
+    <div class="hint" style="margin-top:10px">Тип и команда подписки не меняются — только подпись и значок.</div>`,
+    'Сохранить', false, async () => {
+      const name = document.getElementById('sub-name').value.trim();
+      const icon = document.getElementById('sub-icon').value.trim();
+      const color = (dlgBody.querySelector('input[name=scolor]:checked') || {}).value || '';
+      if (!name || !icon) { toast('Впиши название и букву'); return false; }
+      try { await post('/api/subscriptions/edit', { id, name, icon, color }); }
+      catch (err) { toast('Не сохранилось: ' + err.message); return false; }
+      await loadSubs(); renderGrid();
+      if (onDone) { onDone(); return false; }
+    });
+}
+// Удалить подписку: сервер не даст, если ею кто-то пользуется; пустую папку конфига уберёт
+function askDeleteSub(id, onDone) {
+  const s = allSubs.find(x => x.id === id);
+  if (!s) return;
+  openDlg('Удалить подписку · ' + esc(s.name), `
+    <div class="dlg-warn">Удалить подписку «${esc(s.name)}»?</div>
+    <div class="hint" style="margin-top:8px">Запись уберётся из списка; пустая папка конфига удалится, непустая (вход, транскрипты) останется. Если подписку использует хоть один проект или сессия — удаление не пройдёт, сначала смени у них подписку.</div>`,
+    'Удалить', true, async () => {
+      let r;
+      try { r = await post('/api/subscriptions/remove', { id }); }
+      catch (err) { toast('Не удалось: ' + err.message); return false; }
+      await loadSubs(); renderGrid();
+      toast('Подписка удалена' + (r.removed_dir ? ' (пустая папка убрана)' : ''));
+      if (onDone) { onDone(); return false; }
+    });
+}
+const baseProject = p => p.split(' · ')[0];
+function colorOf(p) { const c = colors[baseProject(p)]; return COLORS[c] ? c : ''; }
+fetch('/api/colors').then(r => r.json()).then(c => { colors = c; renderGrid(); }).catch(() => {});
+loadProjects();
+function askColor(group) {
+  const project = baseProject(group), cur = colorOf(group);
+  const swatch = (c, name) => `<label data-color="${c}" title="${name}"${c ? '' : ' style="border-style: dashed"'}><input type="radio" name="dlg-color" value="${c}" aria-label="${name}"${c === cur ? ' checked' : ''}>${c ? '' : '×'}</label>`;
+  openDlg('Цвет колонки ' + project, `<div class="swatches">${swatch('', 'Без цвета')}${Object.entries(COLORS).map(([c, n]) => swatch(c, n)).join('')}</div>`,
+    'Сохранить', false, async () => {
+      const c = (dlgBody.querySelector('input:checked') || {}).value || '';
+      try { colors = await post('/api/colors', { project, color: c }); }
+      catch (err) { toast('Не сохранилось: ' + err.message); return false; }
+      renderGrid();
+    });
+}
+
+// Тело диалога «+ проект» для этого Mac: папки ~/Code + создать новую + выбор локальной подписки
+function projLocalBody(data, preselectSub) {
+  const shown = new Set(sessions.map(s => s.project).concat((data.pinned || []).map(p => p.project)));
+  const avail = (data.candidates || []).filter(c => !shown.has(c));
+  const list = avail.length
+    ? `<div class="dlg-label">Папка уже есть в ~/Code</div><ul class="dlg-list proj-pick">${avail.map(c => `<li><label><input type="radio" name="proj" value="${esc(c)}"> ${esc(c)}</label></li>`).join('')}</ul>`
+    : '<div class="hint">Все папки проектов из ~/Code уже на доске.</div>';
+  return `${list}
+    <div class="dlg-label" style="margin-top: 12px">Или создать новую папку в ~/Code</div>
+    <input id="dlg-newproj" placeholder="имя папки: латиница, цифры, _ (без дефиса)" autocomplete="off" maxlength="40">
+    ${subRadios(preselectSub || '', true)}
+    <div class="hint">Колонка появится сразу; первую сессию в ней поднимешь кнопкой «+». «По папке» — по правилам папок подписок (folders), остальные под первой (личной).</div>`;
+}
+// Тело для второго Mac: существующие репозитории ~/Code на нём (код не копируем) + подписка того Mac
+function projRemoteBody(host, cd) {
+  if (!cd || cd.reachable === false) return `<div class="dlg-warn">Нет связи с «${esc(host)}». Проверь, что компьютер доступен.</div>`;
+  const dirs = cd.dirs || [];
+  const list = dirs.length
+    ? `<div class="dlg-label">Репозиторий на «${esc(host)}»</div><ul class="dlg-list proj-pick">${dirs.map(c => `<li><label><input type="radio" name="proj" value="${esc(c)}"> ${esc(c)}</label></li>`).join('')}</ul>`
+    : `<div class="hint">Все репозитории с «${esc(host)}» уже на доске (или там нет папок-проектов в ~/Code).</div>`;
+  const hostSubs = allSubs.filter(x => x.host === host);
+  return `${list}
+    <div class="dlg-label" style="margin-top:12px">Подписка</div>
+    ${subPickList('dsub', hostSubs, '', true, 'Claude на «' + host + '» (по умолчанию)')}
+    <div class="hint">Код не копируется — сессии поднимутся на «${esc(host)}» по ssh, из репозитория там. Инструменты — только установленные на нём.</div>`;
+}
+
+// «+ проект»: закрепить колонку. Сверху выбор компьютера: этот Mac (папка ~/Code или новая) или
+// второй Mac (существующий репозиторий на нём по ssh). Колонка появляется сразу.
+async function askProject(preselectSub) {
+  pickHost = '';  // по умолчанию — этот Mac
+  let data = projects;
+  try { data = await (await fetch('/api/projects')).json(); projects = data; } catch (e) {}
+  if (!allSubs.length) await loadSubs();
+  const macs = data.hosts || [];
+  const hostSel = macs.length
+    ? `<div class="dlg-label">Компьютер</div><select id="proj-host"><option value="">этот Mac</option>`
+      + macs.map(h => `<option value="${esc(h)}">${esc(h)} · второй Mac</option>`).join('') + `</select>`
+    : '';
+  openDlg('Добавить проект', `${hostSel}<div id="proj-body">${projLocalBody(data, preselectSub)}</div>`,
+    'Добавить', false, async () => {
+      const host = (document.getElementById('proj-host') || {}).value || '';
+      const picked = (dlgBody.querySelector('input[name=proj]:checked') || {}).value || '';
+      const sub = (dlgBody.querySelector('input[name=dsub]:checked') || {}).value || '';
+      let body;
+      if (host) {
+        if (!picked) { toast('Выбери папку репозитория на том компьютере'); return false; }
+        body = { host, add: picked, sub };
+      } else {
+        const create = (document.getElementById('dlg-newproj') || {}).value.trim();
+        if (!create && !picked) { toast('Выбери папку или впиши имя новой'); return false; }
+        body = { ...(create ? { create } : { add: picked }), sub };
+      }
+      let r;
+      try { r = await post('/api/projects/add', body); }
+      catch (err) { toast('Не добавилось: ' + err.message); return false; }
+      projects = r;
+      await loadSessions();
+      renderGrid();
+      toast('Проект ' + r.project + ' добавлен');
+    });
+  const hs = document.getElementById('proj-host');
+  if (hs) hs.onchange = async () => {
+    pickHost = hs.value;  // «+ добавить подписку» из списка заведёт её на том же Mac
+    const bodyEl = document.getElementById('proj-body');
+    if (!hs.value) { bodyEl.innerHTML = projLocalBody(projects, ''); return; }
+    bodyEl.innerHTML = '<div class="hint">Читаю репозитории на «' + esc(hs.value) + '»…</div>';
+    let cd;
+    try { cd = await (await fetch('/api/code-dirs?host=' + encodeURIComponent(hs.value))).json(); }
+    catch (e) { cd = { reachable: false }; }
+    bodyEl.innerHTML = projRemoteBody(hs.value, cd);
+  };
+  reopenSubPicker = sel => askProject(sel);
+}
+
+// Убрать пустую колонку с доски: откреп в projects.json, папку и сессии не трогаем
+async function removeProject(project) {
+  try { projects = await post('/api/projects/remove', { project }); }
+  catch (err) { toast('Не убралось: ' + err.message); return; }
+  renderGrid();
+}
+
+async function askNew(project) {
+  if (!allSubs.length) await loadSubs();
+  const sub = colSub(project, membersOf(project));  // подписку берёт проект (колонка) — выбора тут нет
+  const sm = sub ? allSubs.find(x => x.id === sub) : null;
+  openDlg('Новая сессия в ' + project, `
+    <div>Запустится Claude в папке проекта. Имя дам свободное по проекту, терминал сразу откроется справа: там будет видно вопрос о доверии папке, если он появится.</div>
+    ${sm ? `<div class="hint">Подписка проекта: ${esc(sm.name)}. Сменить её можно кнопкой в шапке колонки.</div>` : ''}
+    <input id="dlg-label" placeholder="Метка «Роль · задача», можно пусто" autocomplete="off">`,
+    'Создать', false, async () => {
+      let r;
+      try { r = await post('/api/new', { project, label: document.getElementById('dlg-label').value, sub }); }
+      catch (err) { toast('Не удалось создать: ' + err.message); return false; }
+      toast('Создана ' + r.name);
+      await loadSessions();
+      selectSession(r.name);
+      if (isCollapsed()) setPanel(true);
+    });
+}
+
+document.addEventListener('keydown', e => {
+  if (dlgOpen()) {  // в окне подтверждения клавиши доски (пробел, Esc панели) не работают
+    if (e.key === 'Escape') { e.preventDefault(); closeDlg(); }
+    return;
+  }
+  if (quickOpen()) {
+    if (e.key === 'Escape') { e.preventDefault(); closeQuick(); }
+    else if (e.code === 'Space' && e.shiftKey && !recording) { e.preventDefault(); if (!e.repeat) listen(); }
+    else if (e.code === 'Space' && recording) {
+      e.preventDefault();
+      if (!e.repeat) { stopLive(); setQuickState('Уточняю…'); quickDraft = quickText.value; stopRec(); }
+    }
+    return;
+  }
+  const typing = isTyping(e.target);
+  // Пробел+Tab (зажать пробел, нажать Tab) сворачивает и разворачивает панель. Поэтому диктовка
+  // срабатывает на отпускании пробела, если Tab за это время не нажимали. Esc панель не трогает:
+  // он легко уходит в терминал и прерывает агента. В терминале сочетание ловит ttyd-keys.js.
+  if (e.key === 'Tab' && spaceHeld && !typing) {
+    e.preventDefault();
+    spaceChord = true;
+    if (!e.repeat) setPanel(isCollapsed());
+    return;
+  }
+  if (e.code === 'Space' && !typing) {
+    e.preventDefault();
+    if (!e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) { spaceHeld = true; spaceChord = false; }
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.code !== 'Space' || isTyping(e.target)) return;
+  e.preventDefault();
+  const held = spaceHeld && !spaceChord;
+  spaceHeld = false;
+  if (!held || dlgOpen() || quickOpen()) return;
+  if (recording) stopRec(); else dictate();
+});
+window.addEventListener('blur', () => { spaceHeld = false; });
+
+// Панель «i»: справка. Esc и клик мимо закрывают (Esc — в фазе перехвата, чтобы не ушёл в терминал)
+const infoBtn = document.getElementById('info-btn'), infoPop = document.getElementById('info-pop');
+const closeInfo = () => { infoPop.hidden = true; };
+infoBtn.addEventListener('click', e => { e.stopPropagation(); infoPop.hidden = !infoPop.hidden; });
+document.addEventListener('click', e => { if (!infoPop.hidden && !infoPop.contains(e.target) && !infoBtn.contains(e.target)) closeInfo(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !infoPop.hidden) { e.preventDefault(); e.stopPropagation(); closeInfo(); } }, true);
+window.addEventListener('message', e => {
+  if (e.source === termEl.contentWindow && e.data === 'dispatcher:toggle-panel' && !dlgOpen() && !quickOpen()) setPanel(isCollapsed());
+});
+
+// Голос диспетчера: состояние лежит в ~/.config/sess, его читает sess say
+const soundEl = document.getElementById('sound');
+const soundBtn = document.getElementById('sound-btn');
+const soundVol = document.getElementById('sound-vol');
+const soundVal = document.getElementById('sound-val');
+function showSound(s) {
+  soundEl.classList.toggle('muted', !!s.muted);
+  soundBtn.title = soundBtn.ariaLabel = s.muted ? 'Голос диспетчера: включить' : 'Голос диспетчера: выключить';
+  if (document.activeElement === soundVol) return;  // ползунок тянут: ответы могут прийти не по порядку
+  soundVol.value = s.volume;
+  soundVal.textContent = s.volume + '%';
+}
+async function saveSound(change) {
+  try {
+    const r = await fetch('/api/sound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+    if (r.ok) showSound(await r.json()); else toast('Не сохранилось');
+  } catch (e) { toast('Нет связи с сервером'); }
+}
+soundBtn.addEventListener('click', () => {
+  soundBtn.blur();
+  saveSound({ muted: !soundEl.classList.contains('muted') });
+});
+soundVol.addEventListener('input', () => {
+  soundVal.textContent = soundVol.value + '%';
+  saveSound({ volume: +soundVol.value });
+});
+soundVol.addEventListener('pointerup', () => soundVol.blur());  // иначе пробел не откроет диктовку
+fetch('/api/sound').then(r => r.json()).then(showSound).catch(() => {});
+
+// Вся страница на весь экран: без вкладок и адресной строки браузера. Esc при этом уходит
+// в терминал, как обычно (keyboard.lock); выйти — эта же кнопка или зажать Esc
+const pageFull = document.getElementById('page-full');
+pageFull.hidden = !document.fullscreenEnabled;  // во вкладке VS Code полноэкранного режима нет
+pageFull.addEventListener('click', async () => {
+  pageFull.blur();
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+    }
+  } catch (e) { toast('Браузер не дал включить полный экран'); }
+});
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  pageFull.title = pageFull.ariaLabel = on ? 'Выйти из полного экрана (или зажать Esc)' : 'Вся страница на весь экран';
+  pageFull.innerHTML = on
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  fitAt = 0;
+  setTimeout(fitTerm, 300);
+});
+
+function tickClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+tickClock();
+setInterval(tickClock, 15000);
+setPanel(false);
+loadSessions();
+setInterval(loadSessions, 2000);
+</script>
+<script src="/editor.js"></script>
+</body>
+</html>

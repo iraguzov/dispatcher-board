@@ -1,0 +1,49 @@
+[
+ {
+  "id": "personal",
+  "name": "Личная",
+  "tool": "claude",
+  "command": "claude --dangerously-skip-permissions",
+  "env": {},
+  "color": "slate",
+  "icon": "Л"
+ },
+ {
+  "id": "work",
+  "name": "Рабочая",
+  "tool": "claude",
+  "command": "claude --dangerously-skip-permissions",
+  "env": {"CLAUDE_CONFIG_DIR": "~/.claude-work"},
+  "folders": ["~/Code/work*"],
+  "color": "cyan",
+  "icon": "W"
+ },
+ {
+  "id": "codex",
+  "name": "Codex",
+  "tool": "codex",
+  "command": "codex",
+  "env": {"CODEX_HOME": "~/.codex-codex"},
+  "color": "green",
+  "icon": "C"
+ },
+ {
+  "id": "local-qwen",
+  "name": "Qwen (Ollama)",
+  "tool": "ollama",
+  "command": "ollama run qwen3",
+  "env": {},
+  "color": "violet",
+  "icon": "Q"
+ },
+ {
+  "id": "cursor-mac2",
+  "name": "Cursor (второй Mac)",
+  "tool": "cursor-agent",
+  "command": "cursor-agent",
+  "env": {},
+  "host": "mac2",
+  "color": "orange",
+  "icon": "Cu"
+ }
+]

@@ -1,0 +1,88 @@
+#!/bin/zsh
+# work — tmux под Claude Code в режиме "одна вкладка VS Code = одна сессия".
+#
+#   work [имя]        новая сессия в текущей папке и подключение (это делает кнопка "+" в VS Code)
+#                     если сессия с таким именем уже есть — просто подключиться к ней
+#   work ls           все сессии: имя, папка, что делает агент, подключена ли вкладка
+#   work name <имя>   переименовать текущую сессию (адрес для диспетчера)
+#   work kill <имя>   закрыть сессию (Claude внутри завершится);  work kill all — все
+#   work split        разложить многооконные сессии по одной на окно (миграция со старой раскладки)
+#
+# Адрес сессии для скриптов/диспетчера: имя из `work ls`, например  myapp-2  или  myapp-tests
+
+set -u
+CODE=~/Code
+HERE=${0:A:h}  # папка скрипта (bin/): в функциях $0 — имя функции
+
+uniq_name() {  # uniq_name <база> → свободное имя сессии
+  local base=${1//[^A-Za-z0-9_.-]/-} name i=2
+  name=$base
+  while tmux has-session -t "=$name" 2>/dev/null; do name="$base-$i"; (( i++ )); done
+  print -r -- "$name"
+}
+
+cfg_for() {  # папка настроек Claude подписки по умолчанию для этой папки (пусто — обычная ~/.claude)
+  python3 "$HERE/subs.py" resolve - "$1" 2>/dev/null | sed -n 's/^env	CLAUDE_CONFIG_DIR=//p'
+}
+
+new_session() {  # new_session <имя> <папка>
+  local name=$1 dir=$2 cfg
+  tmux new-session -d -s "$name" -c "$dir"
+  cfg=$(cfg_for "$dir")
+  if [[ -n $cfg ]]; then
+    tmux set-environment -t "=$name" CLAUDE_CONFIG_DIR "$cfg"
+    tmux send-keys -t "=$name" "export CLAUDE_CONFIG_DIR=$cfg; clear" Enter
+  fi
+}
+
+case ${1:-tab} in
+  ls)
+    tmux list-sessions -F '#{session_attached} #S' 2>/dev/null | while read -r att s; do
+      tmux list-windows -t "=$s" -F "#{?session_attached,●,○} $s	#{pane_current_path}	#{?#{==:#{pane_title},#{host}},#{pane_current_command},#{pane_title}}"
+    done | column -ts $'\t' || echo "tmux не запущен" ;;
+  name)
+    [[ -n ${2:-} && -n ${TMUX:-} ]] || { echo "work name <имя> — изнутри сессии"; exit 1; }
+    tmux rename-session "$2" && echo "сессия теперь: $2" ;;
+  kill)
+    case ${2:-} in
+      "")  echo "work kill <имя>  или  work kill all"; exit 1 ;;
+      all) tmux kill-server && echo "все сессии закрыты" ;;
+      *)   tmux kill-session -t "=$2" && echo "закрыта: $2" ;;
+    esac ;;
+  split)
+    tmux list-sessions -F '#S #{session_windows}' | while read -r s n; do
+      (( n > 1 )) || continue
+      tmux list-windows -t "=$s" -F '#{window_id} #{window_active} #{pane_current_command} #{pane_current_path}' \
+      | while read -r wid active cmd dir; do
+          (( active )) && continue
+          if [[ $cmd == zsh || $cmd == bash ]]; then tmux kill-window -t "$wid"; echo "закрыто пустое окно в $s"; continue; fi
+          base=${dir:t}; [[ $dir == $HOME ]] && base=home
+          name=$(uniq_name "$base")
+          tmux new-session -d -s "$name" -c "$dir"
+          tmux move-window -s "$wid" -t "=$name:9"
+          tmux kill-window -t "=$name:1"
+          cfg=$(cfg_for "$dir"); [[ -n $cfg ]] && tmux set-environment -t "=$name" CLAUDE_CONFIG_DIR "$cfg"
+          echo "$s → отдельная сессия $name  ($dir)"
+        done
+    done ;;
+  -h|--help|help) sed -n '2,11p' "$0" ;;
+  *)
+    want=${1:-}
+    if [[ -n $want ]] && tmux has-session -t "=$want" 2>/dev/null; then
+      name=$want
+    else
+      name=$(uniq_name "${want:-${${PWD:t}/#$HOME:t/home}}")
+      [[ $PWD == $HOME ]] && [[ -z $want ]] && name=$(uniq_name home)
+      new_session "$name" "$PWD"
+    fi
+    if [[ -n ${TMUX:-} ]]; then
+      old=$(tmux display -p '#S')
+      tmux switch-client -t "=$name"
+      # уходим из пустой сессии (одно окно, голый zsh) — закрываем её, чтобы не копился мусор
+      if [[ $old != $name && $(tmux display -t "=$old" -p '#{session_windows} #{pane_current_command}') == "1 zsh" ]]; then
+        tmux kill-session -t "=$old"
+      fi
+    else
+      exec tmux attach -t "=$name"
+    fi ;;
+esac

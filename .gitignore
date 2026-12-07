@@ -1,0 +1,25 @@
+__pycache__/
+*.bak
+*.vsix
+.DS_Store
+.claude/settings.local.json
+
+# Окружение и секреты: в git только шаблоны *.example
+.env
+.env.*
+!.env.example
+
+# Настоящие конфиги — вне git (шаблоны *.example остаются)
+config/board-auth
+config/board-initial-password
+config/board-token
+config/subscriptions.json
+config/hosts
+config/projects/*
+!config/projects/*.example.json
+config/secrets/*
+!config/secrets/*.example
+config/*.local.*
+
+# Личный перенос на другой Mac — не для публичного репозитория
+migration/

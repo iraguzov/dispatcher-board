@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Шаблон: доска диспетчера при входе в систему (сама поднимает whisper-server и ttyd).
+     Плейсхолдеры: __LABEL__ (напр. local.dispatcher-board), __REPO__ (абсолютный путь к репозиторию),
+     __HOME__ (домашняя папка), __PYTHON__ (python3, напр. /opt/homebrew/bin/python3).
+     Установка: подставить значения, положить в ~/Library/LaunchAgents/__LABEL__.plist и
+                launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/__LABEL__.plist
+     Перезапуск: launchctl kickstart -k gui/$(id -u)/__LABEL__
+     Откат:      launchctl bootout gui/$(id -u)/__LABEL__ и удалить plist
+     Настройки (порт, внешние домены туннеля, логин) — в __REPO__/.env, см. .env.example. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-u</string>
+    <string>__REPO__/ui/server.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__/ui</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd даёт голый PATH; tmux, sess, ttyd, whisper-server, piper ищутся здесь -->
+    <key>PATH</key>
+    <string>__HOME__/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <!-- без UTF-8 tmux отдаёт кириллицу в метках подчёркиваниями -->
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- если порт занят (доска уже запущена), сервер выходит сразу; не долбим чаще раза в 10 с -->
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <!-- лог в домашней папке, а не в общем /tmp -->
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/dispatcher-board.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/dispatcher-board.log</string>
+</dict>
+</plist>

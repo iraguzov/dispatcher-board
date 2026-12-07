@@ -1,0 +1,17 @@
+{
+  "name": "tmux-sessions",
+  "displayName": "Сессии агентов (tmux)",
+  "description": "Открывает tmux-сессии агентов вкладками в окне VS Code их проекта и даёт подключиться к любой сессии.",
+  "publisher": "dispatcher",
+  "version": "0.2.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": { "type": "git", "url": "local" },
+  "engines": { "vscode": "^1.80.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "tmuxSessions.open", "title": "Открыть сессию агента", "category": "tmux" }
+    ]
+  }
+}

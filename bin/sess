@@ -1,0 +1,259 @@
+#!/bin/zsh
+# sess — команды диспетчера для работы с сессиями Claude Code в tmux.
+#
+#   sess ls                      все сессии агентов: имя, состояние, папка, чем занят (и на других Mac)
+#   sess new <имя> <папка> [--cmd '<команда>'] [--parent <имя>|-] [--sub <подписка>] [метка...]   создать сессию
+#                                в папке и запустить claude --dangerously-skip-permissions (с --cmd — эту команду,
+#                                любая программа; --sub — под какой подпиской/аккаунтом, см. ~/.config/sess/subscriptions.json)
+#   sess restore [--dry]         после перезагрузки поднять сессии из снимка (claude --resume), существующие не трогает
+#   sess label <имя> [метка...]  показать или поставить метку «Роль · задача» (видна на доске и во вкладке); «-» убирает
+#   sess parent <имя> [родитель|-]  показать, поставить или убрать родителя сессии (дерево колонок на доске)
+#   sess status <имя>            idle | busy | asks | done   (свободен / работает / задал вопрос / команда --cmd закончилась)
+#   sess read <имя> [N]          последние N строк экрана (по умолчанию 60), без пустых
+#   sess send <имя> <текст...>   написать агенту и отправить (Enter)
+#   sess key <имя> <клавиша>     Enter | Escape | Up | Down | C-c | Tab  — для меню и прерывания
+#   sess run <имя> <текст...>    отправить задачу, дождаться окончания работы и напечатать итог (запускать в фоне)
+#   sess wait <имя> [сек]        ждать, пока агент закончит (idle/asks), не дольше N сек (по умолчанию 120)
+#   sess say <текст...>          произнести вслух текущим голосом (молчит, если звук выключен на доске)
+#   sess voice [dmitri|ruslan|milena]   показать или выбрать голос (dmitri и ruslan — локальные нейроголоса Piper)
+#   sess demo                    прослушать все голоса по очереди
+#
+# Имя сессии берётся из `sess ls`. Сессия dispatcher (сам диспетчер) из списка исключена.
+# Сессии других Mac — «хост:имя» (mac2:proj-2): хосты — алиасы ssh по строке в ~/.config/sess/hosts,
+# tmux там вызывается по ssh. restore и say — только на этом Mac.
+
+set -u
+SELF=dispatcher
+VOICE_FILE=~/.config/sess/voice
+MUTED_FILE=~/.config/sess/muted     # есть файл — звук выключен (кнопка на доске)
+VOLUME_FILE=~/.config/sess/volume   # громкость 0–100, по умолчанию 100
+PIPER=~/.local/piper/bin/piper
+VOICES=~/.local/piper-voices
+
+voice_name() { print -r -- "${SESS_VOICE:-$( [[ -f $VOICE_FILE ]] && cat "$VOICE_FILE" || print dmitri )}"; }
+
+# Проигрывает sess-play: он сам читает volume и muted во время фразы, поэтому ползунок
+# и кнопка на доске действуют сразу, а не со следующей фразы
+PLAY=${0:A:h}/sess-play
+
+speak() {  # локальный нейроголос Piper; если его нет — Milena из macOS
+  [[ -f $MUTED_FILE ]] && return 0
+  local v text=$1 wav aiff; v=$(voice_name)
+  if [[ $v != milena && -x $PIPER && -f $VOICES/ru_RU-$v-medium.onnx ]]; then
+    wav=$(mktemp -t sess-say).wav
+    if print -r -- "$text" | "$PIPER" -m "$VOICES/ru_RU-$v-medium.onnx" -f "$wav" 2>/dev/null; then
+      "$PLAY" "$wav"; rm -f "$wav"; return
+    fi
+    rm -f "$wav"
+  fi
+  aiff=$(mktemp -t sess-say).aiff   # say пишет в файл, чтобы играл sess-play, как для Piper
+  say -v Milena -r 185 -o "$aiff" -- "$text" && "$PLAY" "$aiff"
+  rm -f "$aiff"
+}
+
+HOSTS_FILE=~/.config/sess/hosts
+[[ -f ${0:A:h:h}/config/hosts ]] && HOSTS_FILE=${0:A:h:h}/config/hosts   # layout config/ репозитория главнее старого места
+# по ssh PATH без Homebrew, а без UTF-8 tmux отдаёт кириллицу подчёркиваниями
+RENV="env LANG=en_US.UTF-8 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+# -n: ssh не читает stdin. Иначе в `tm list-sessions | while read s; do tm display… done` внутренний
+# ssh съедает остаток пайпа, и вторая и дальше сессии второго Mac пропадают из sess ls.
+SSH=(ssh -n -o BatchMode=yes -o ConnectTimeout=3 -o ControlMaster=auto -o 'ControlPath=~/.ssh/cm-%r@%h:%p' -o ControlPersist=10m)
+
+addr() {  # «хост:имя» → H=хост, N=имя; просто «имя» — сессия этого Mac (H пустой)
+  if [[ $1 == *:* ]]; then H=${1%%:*}; N=${1#*:}; else H=; N=$1; fi
+}
+tm() {  # tmux сессии из последнего addr: здесь или по ssh на её Mac
+  if [[ -n $H ]]; then "${SSH[@]}" "$H" "$RENV tmux ${(j: :)${(qq)@}}"; else command tmux "$@"; fi
+}
+hosts() { [[ -f $HOSTS_FILE ]] && grep -E '^[A-Za-z0-9_.-]+$' "$HOSTS_FILE"; }
+
+target() { print -r -- "$1:"; }   # двоеточие = точное имя сессии, без него tmux матчит по префиксу
+
+screen() { addr "$1"; tm capture-pane -t "$(target "$N")" -p -S "-${2:-200}" 2>/dev/null; }
+
+# Последняя строка — вопрос «да/нет» обычной программы (не Claude): [y/N], (y/n), (Y)es/(N)o
+YESNO='(\[[yY]/[nN]\]|\([yY]/[nN]\)|\(Y\)es/\(N\)o)[^[:alnum:]]*$'
+
+state() {  # idle | busy | asks | done | none
+  local s f; s=$(screen "$1" 40) || { print none; return; }
+  [[ -z $s ]] && { print none; return; }
+  addr "$1"; f=$(tm display -t "$(target "$N")" -p '#{pane_dead}	#{@cmd}' 2>/dev/null)
+  [[ ${f%%	*} == 1 ]] && { print done; return; }   # команда из --cmd закончилась, экран остался
+  if [[ -n ${f#*	} ]]; then  # не claude (sess new --cmd): строк Claude тут нет, смотрим на сам экран
+    if print -r -- "$s" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qE "$YESNO"; then print asks
+    else
+      sleep 1   # экран меняется — программа работает; стоит — ждёт ввода или закончила шаг
+      [[ $(screen "$1" 40) != "$s" ]] && print busy || print idle
+    fi
+    return
+  fi
+  if print -r -- "$s" | grep -qE 'esc to interrupt|Esc to interrupt'; then print busy
+  elif print -r -- "$s" | grep -qE 'Enter to confirm|❯ [0-9]+\.|Yes, |No, |Esc to cancel|\(y/n\)'; then print asks
+  else print idle; fi
+}
+
+case ${1:-} in
+  ls)
+    for h in '' $(hosts); do
+      H=$h
+      tm list-sessions -F '#S' 2>/dev/null | { if [[ -z $h ]]; then grep -vx "$SELF"; else cat; fi } | while read -r s; do
+        a=${h:+$h:}$s
+        info=$(tm display -t "$(target "$s")" -p '#{@sub}	#{pane_current_path}	#{?#{@label},#{@label},#{?#{==:#{pane_title},#{host}},#{pane_current_command},#{pane_title}}}')
+        sub=${info%%	*}; rest=${info#*	}; dir=${rest%%	*}; label=${rest#*	}   # НЕ path=: в zsh path привязан к PATH
+        [[ -z $sub ]] && sub=$(python3 "${0:A:h}/subs.py" default "$dir" 2>/dev/null)   # старые сессии без @sub — по папке
+        printf '%-12s %-5s %-8s %-36s %s\n' "$a" "$(state "$a")" "$sub" "$(print -r -- "$dir" | sed -E 's|^/Users/[^/]+|~|')" "$label"
+      done
+    done ;;
+  status) state "$2" ;;
+  read)   screen "$2" "${3:-60}" | grep -v '^\s*$' | tail -n "${3:-60}" ;;
+  send)
+    name=$2; shift 2; text="$*"; addr "$name"
+    [[ -z $H && $N == $SELF ]] && { print "нельзя слать самому себе"; exit 1 }
+    tm send-keys -t "$(target "$N")" -l -- "$text"
+    sleep 0.4
+    tm send-keys -t "$(target "$N")" Enter
+    print "→ $name: $text" ;;
+  key)    addr "$2"; tm send-keys -t "$(target "$N")" "$3"; print "→ $2: [$3]" ;;
+  wait)
+    name=$2; limit=${3:-120}; t=0
+    while (( t < limit )); do
+      st=$(state "$name"); [[ $st != busy ]] && { print "$st"; exit 0 }
+      sleep 3; (( t += 3 ))
+    done
+    print busy; exit 1 ;;
+  say)    shift; speak "$*" ;;
+  voice)
+    if [[ -n ${2:-} ]]; then
+      case $2 in dmitri|ruslan|milena) print -r -- "$2" > "$VOICE_FILE"; print "голос: $2" ;; *) print "варианты: dmitri ruslan milena"; exit 1 ;; esac
+    else print "голос: $(voice_name)"; fi ;;
+  demo)
+    for v in dmitri ruslan milena; do print "— $v"; SESS_VOICE=$v speak "Привет, я диспетчер. Майапп два закончил задачу и ждёт подтверждения."; done ;;
+  new)
+    name=${2:-}; dir=${3:-}; cmd=; parent=; parent_set=0; sub=
+    [[ -z $name || -z $dir ]] && { print "использование: sess new <имя> <папка> [--cmd '<команда>'] [--parent <имя>|-] [--sub <подписка>] [метка...]"; exit 1 }
+    shift 3
+    while true; do   # --cmd, --parent, --sub идут сразу после папки, в любом порядке; дальше — метка
+      case ${1:-} in
+        --cmd)      (( $# >= 2 )) || { print "после --cmd нужна команда"; exit 1 }; [[ -n $cmd ]] && { print "--cmd указан дважды"; exit 1 }; cmd=$2; shift 2 ;;
+        --cmd=*)    [[ -n $cmd ]] && { print "--cmd указан дважды"; exit 1 }; cmd=${1#--cmd=}; shift ;;
+        --parent)   (( $# >= 2 )) || { print "после --parent нужно имя родителя или -"; exit 1 }; (( parent_set )) && { print "--parent указан дважды"; exit 1 }; parent=$2; parent_set=1; shift 2 ;;
+        --parent=*) (( parent_set )) && { print "--parent указан дважды"; exit 1 }; parent=${1#--parent=}; parent_set=1; shift ;;
+        --sub)      (( $# >= 2 )) || { print "после --sub нужно имя подписки"; exit 1 }; [[ -n $sub ]] && { print "--sub указан дважды"; exit 1 }; sub=$2; shift 2 ;;
+        --sub=*)    [[ -n $sub ]] && { print "--sub указан дважды"; exit 1 }; sub=${1#--sub=}; shift ;;
+        *) break ;;
+      esac
+    done
+    [[ $parent == - ]] && parent=   # «-» — явно без родителя: не наследовать от вызвавшей сессии
+    [[ -n $cmd && -n $sub ]] && { print "--cmd и --sub вместе нельзя: --cmd запускает свою программу, --sub — агента подписки"; exit 1 }
+    addr "$name"
+    [[ -z $H && $N == $SELF ]] && { print "нельзя создать сессию dispatcher"; exit 1 }
+    tm has-session -t "=$N" 2>/dev/null && { print "сессия $name уже есть"; exit 1 }
+    envargs=(); sub_id=; is_claude=1
+    if [[ -n $H ]]; then  # второй Mac: папка там; команду берём из --cmd или из host-подписки (её command/host даёт subs.py)
+      home=$("${SSH[@]}" "$H" 'print -r -- $HOME') || { print "нет связи с $H"; exit 1 }
+      dir=${dir/#\~/$home}
+      "${SSH[@]}" "$H" "test -d ${(qq)dir}" || { print "нет папки на $H: $dir"; exit 1 }
+      if [[ -n $cmd ]]; then
+        run_cmd=$cmd
+      elif [[ -n $sub ]]; then
+        # Подписка второго Mac (Cursor и т.п.): команда и host — из subs.py; host должен совпасть с $H.
+        # env host-подписок пустой (у Cursor своя папка входа на том Mac), поэтому ~ локального HOME не подставляем.
+        subres=$(python3 "${0:A:h}/subs.py" resolve "$sub" "$dir" 2>&1) || { print -r -- "$subres"; exit 1 }
+        run_cmd='claude --dangerously-skip-permissions'; sub_host=
+        while IFS=$'\t' read -r k v; do
+          case $k in
+            id)     sub_id=$v ;;
+            cmd)    run_cmd=$v ;;
+            claude) is_claude=$v ;;
+            host)   sub_host=$v ;;
+            env)    envargs+=(-e "$v") ;;
+          esac
+        done <<< "$subres"
+        [[ $sub_host != $H ]] && { print "подписка $sub_id — ${sub_host:+для «$sub_host»}${sub_host:-этого Mac}, не для «$H»"; exit 1 }
+      else
+        run_cmd='claude --dangerously-skip-permissions'  # второй Mac без подписки — обычный claude (прежнее поведение)
+      fi
+    else
+      dir=${dir/#\~/$HOME}
+      [[ -d $dir ]] || { print "нет папки: $dir"; exit 1 }
+      if [[ -n $cmd ]]; then
+        run_cmd=$cmd
+      else
+        # Подписка/аккаунт: --sub или по папке (folders подписки, см. subs.py). Команду и env (CLAUDE_CONFIG_DIR и пр.) даёт subs.py
+        subres=$(python3 "${0:A:h}/subs.py" resolve "${sub:--}" "$dir" 2>&1) || { print -r -- "$subres"; exit 1 }
+        run_cmd='claude --dangerously-skip-permissions'; sub_host=
+        while IFS=$'\t' read -r k v; do
+          case $k in
+            id)     sub_id=$v ;;
+            cmd)    run_cmd=$v ;;
+            claude) is_claude=$v ;;
+            host)   sub_host=$v ;;
+            env)    envargs+=(-e "$v") ;;
+          esac
+        done <<< "$subres"
+        [[ -n $sub_host ]] && { print "подписка $sub_id — для второго Mac «$sub_host»; создавай сессию как $sub_host:имя"; exit 1 }
+      fi
+    fi
+    # С --cmd (или не-claude инструментом) пана не закрывается, когда команда закончилась: экран остаётся
+    # для sess read, статус done. Опция ставится в том же вызове tmux, иначе короткая команда успела бы
+    # закрыть пану раньше. @cmd — метка «в плитке не claude»: по ней state() и доска считают статус по экрану,
+    # а не по строкам Claude. @sub — под какой подпиской поднята (значок на плитке, снимок для restore).
+    keep=()
+    if [[ -n $cmd ]]; then
+      keep=(';' set-option -t "=$N:" remain-on-exit on ';' set-option -t "=$N:" @cmd "$cmd")
+    elif [[ -n $sub_id ]]; then  # подписка (этого или второго Mac): значок на плитке; у не-claude — статус по экрану
+      keep=(';' set-option -t "=$N:" @sub "$sub_id")
+      [[ $is_claude != 1 ]] && keep+=(';' set-option -t "=$N:" @cmd "$run_cmd")
+    fi
+    # Родитель для дерева на доске: кто породил эту сессию. Явный --parent, иначе — сессия, из паны
+    # которой вызвали sess new ($TMUX_PANE). Диспетчер родителем не бывает (иначе все плитки — его дети).
+    # Только на этом Mac; к чужому Mac ($H) авто-родитель не наследуем.
+    if (( ! parent_set )) && [[ -z $H && -n ${TMUX_PANE:-} ]]; then
+      caller=$(command tmux display -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null)
+      case $caller in dispatcher|dispatcher-<->|'') ;; *) [[ $caller != $N ]] && parent=$caller ;; esac
+    fi
+    [[ -n $parent && -z $H ]] && ! command tmux has-session -t "=$parent" 2>/dev/null && { print "нет сессии-родителя: $parent"; exit 1 }
+    tm new-session -d -s "$N" -c "$dir" "${envargs[@]}" "zsh -ic ${(qq)run_cmd}" "${keep[@]}" || { print "не удалось создать $name"; exit 1 }
+    [[ -n $parent ]] && tm set-option -t "$(target "$N")" @parent "$parent"
+    [[ -n "$*" ]] && tm set-option -t "$(target "$N")" @label "$*"
+    if [[ -n $cmd ]]; then print -r -- "→ создана $name в $dir, запущено: $cmd${parent:+, родитель: $parent}${*:+, метка: $*}"
+    elif [[ $is_claude != 1 ]]; then print -r -- "→ создана $name в $dir, запущено: $run_cmd${sub_id:+ (подписка: $sub_id)}${parent:+, родитель: $parent}${*:+, метка: $*}"
+    else print "→ создана $name в $dir, claude запущен с --dangerously-skip-permissions${sub_id:+, подписка: $sub_id}${parent:+, родитель: $parent}${*:+, метка: $*}"; fi ;;
+  restore) shift; exec "${0:A:h}/sess-restore" "$@" ;;
+  label)
+    name=${2:-}
+    [[ -z $name ]] && { print "использование: sess label <имя> [метка...]"; exit 1 }
+    addr "$name"
+    tm has-session -t "=$N" 2>/dev/null || { print "нет сессии $name"; exit 1 }
+    shift 2
+    if [[ -z "$*" ]]; then print -r -- "$(tm display -t "$(target "$N")" -p '#{@label}')"
+    elif [[ "$*" == - ]]; then tm set-option -t "$(target "$N")" -u @label && print "→ $name: метка убрана"
+    else tm set-option -t "$(target "$N")" @label "$*" && print "→ $name: метка «$*»"; fi ;;
+  parent)
+    name=${2:-}
+    [[ -z $name ]] && { print "использование: sess parent <имя> [родитель|-]"; exit 1 }
+    addr "$name"
+    tm has-session -t "=$N" 2>/dev/null || { print "нет сессии $name"; exit 1 }
+    p=${3:-}
+    if [[ -z $p ]]; then cur=$(tm display -t "$(target "$N")" -p '#{@parent}'); print -r -- "${cur:-—}"
+    elif [[ $p == - ]]; then tm set-option -t "$(target "$N")" -u @parent && print "→ $name: родитель убран"
+    else
+      [[ -z $H ]] && ! command tmux has-session -t "=$p" 2>/dev/null && { print "нет сессии-родителя: $p"; exit 1 }
+      tm set-option -t "$(target "$N")" @parent "$p" && print "→ $name: родитель «$p»"
+    fi ;;
+  run)
+    name=$2; shift 2; text="$*"; addr "$name"
+    [[ -z $H && $N == $SELF ]] && { print "нельзя слать самому себе"; exit 1 }
+    tm has-session -t "=$N" 2>/dev/null || { print "нет сессии $name"; exit 1 }
+    tm send-keys -t "$(target "$N")" -l -- "$text"
+    sleep 0.4
+    tm send-keys -t "$(target "$N")" Enter
+    print "→ $name: $text"
+    t=0
+    while (( t < 60 )) && [[ $(state "$name") != busy ]]; do sleep 2; (( t += 2 )); done
+    t=0
+    while [[ $(state "$name") == busy ]] && (( t < 7200 )); do sleep 5; (( t += 5 )); done
+    print "ГОТОВО $name: $(state "$name")"
+    screen "$name" 80 | grep -v '^\s*$' | tail -n 40 ;;
+  *)      sed -n '2,/^# Имя/p' "$0" ;;
+esac
