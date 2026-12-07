@@ -7,9 +7,15 @@ lets you answer them — by keyboard, by voice, from the browser terminal or fro
 
 > **Status:** macOS only. The UI is in Russian. Source-available, non-commercial — see [License](#license).
 
-![The board: project columns with agent tiles — working, idle, waiting for an answer](docs/img/board.png)
+<p align="center">
+  <img src="docs/img/board-desktop.png" alt="Доска на компьютере (десктоп-версия): колонки проектов, плитки агентов со статусами «работает», «свободен», «ждёт ответа»">
+  <br><em>Десктоп-версия доски в браузере на Mac: колонки проектов, плитки агентов со статусами «работает», «свободен», «ждёт ответа».</em>
+</p>
 
-<p align="center"><img src="docs/img/mobile.png" width="260" alt="The same board on a phone"></p>
+<p align="center">
+  <img src="docs/img/board-mobile.png" width="260" alt="Доска с телефона через ngrok: та же доска в мобильной вёрстке">
+  <br><em>Вид с телефона: та же доска снаружи через туннель ngrok, мобильная вёрстка.</em>
+</p>
 
 ## Who is it for
 
@@ -36,6 +42,16 @@ lets you answer them — by keyboard, by voice, from the browser terminal or fro
 | **Second Mac** | Sessions on another Mac over SSH appear as `host:name` and work like local ones. |
 | **Mobile & external access** | Responsive UI with a mobile terminal input; reach it from anywhere through ngrok or Cloudflare Tunnel behind a login form. |
 | **`sess` CLI** | Everything the board does is scriptable: `sess ls / new / read / send / key / run / wait / restore / say`. |
+
+### Voice control
+
+The voice dispatcher is a Claude Code session you talk to: dictate with [Wispr Flow](docs/first-run.md#8-wispr-flow)
+(or macOS Dictation) into its terminal, it reads the agents' screens and relays your answers. Details:
+[docs/dispatcher.md](docs/dispatcher.md).
+
+<!-- TODO(screenshot): docs/img/voice-wispr-flow.png — реальный кадр: оверлей Wispr Flow во время диктовки и
+     надиктованный текст в терминале диспетчера (демо-доска, без личных данных). Как снять — docs/dispatcher.md. -->
+> 📸 *Скриншот голосового ввода через Wispr Flow будет добавлен.*
 
 ## Architecture
 
