@@ -169,7 +169,7 @@
   .reply { font-size: 13px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; }
   .empty { color: var(--muted); font-style: italic; }
   /* путь к файлу в тексте плитки: с зажатым Cmd (Ctrl не на маке) подчёркнут, клик показывает файл в Finder */
-  body.mod-held .fpath { text-decoration: underline; cursor: pointer; color: var(--accent, inherit); }
+  body.mod-held .fpath.ok { text-decoration: underline; cursor: pointer; color: var(--accent, inherit); }
 
   /* по умолчанию панель занимает всё, кроме одной колонки проекта: 364 + поля доски по 20 */
   .panel { --panel-w: max(320px, calc(100% - 404px)); position: relative; flex: 0 0 var(--panel-w); width: var(--panel-w); max-width: 100%; border-left: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; min-width: 0; overflow: hidden; }
@@ -516,14 +516,41 @@ function linkPaths(text) {
     const word = m[0].replace(/[.,;]+$/, '').replace(/(?::\d+){1,2}$/, '');  // точка в конце фразы, :строка:колонка
     const skip = word.startsWith('@') ? 1 : 0;  // @файл в запросе к Claude
     const path = word.slice(skip).replace(/\\ /g, ' ');
-    if (!isPathLike(path)) continue;
+    if (!isPathLike(path) || text[m.index - 1] === '<' || /^\/[^/.]+$/.test(path)) continue;  // </тег>, /команда
     const start = m.index + skip;
     out += esc(text.slice(last, start)) + `<span class="fpath" data-path="${esc(path)}">${esc(text.slice(start, m.index + word.length))}</span>`;
     last = m.index + word.length;
   }
   return out + esc(text.slice(last));
 }
-function setModHeld(on) { document.body.classList.toggle('mod-held', on); }
+// Подчёркиваем только то, что доска нашла как файл (тот же locate, что у ссылок терминала): «Windows/Linux» — не путь.
+// Проверяем лениво, когда зажат Cmd, и помним ответ, чтобы перерисовка плиток не спрашивала заново.
+const pathOk = new Map();  // «плитка\nпуть» → { until, ok }
+const PATH_OK_MS = 15000;
+async function markPaths() {
+  if (!document.body.classList.contains('mod-held')) return;
+  const now = Date.now(), ask = {}, spans = [...document.querySelectorAll('.tile .fpath')];
+  for (const sp of spans) {
+    const name = sp.closest('.tile').dataset.name, c = pathOk.get(name + '\n' + sp.dataset.path);
+    if (c && c.until > now) sp.classList.toggle('ok', c.ok);
+    else (ask[name] ||= new Set()).add(sp.dataset.path);
+  }
+  const names = Object.keys(ask);
+  if (!names.length) return;
+  for (const name of names) for (const p of ask[name]) pathOk.set(name + '\n' + p, { until: now + PATH_OK_MS, ok: false });  // не спрашивать дважды
+  await Promise.all(names.map(async name => {
+    const s = sessions.find(x => x.name === name);
+    if (!s || s.remote || !s.path) return;
+    let files = {};
+    try { ({ files } = await fsApi('locate', { base: s.path, paths: [...ask[name]].slice(0, 40) })); } catch (e) { return; }
+    for (const p of ask[name]) pathOk.set(name + '\n' + p, { until: Date.now() + PATH_OK_MS, ok: ['file', 'many'].includes(files[p]?.status) });
+  }));
+  for (const sp of document.querySelectorAll('.tile .fpath')) {
+    const c = pathOk.get(sp.closest('.tile').dataset.name + '\n' + sp.dataset.path);
+    if (c) sp.classList.toggle('ok', c.ok);
+  }
+}
+function setModHeld(on) { document.body.classList.toggle('mod-held', on); if (on) markPaths(); }
 addEventListener('keydown', e => { if (e.key === (MAC ? 'Meta' : 'Control')) setModHeld(true); }, true);
 addEventListener('keyup', e => { if (e.key === (MAC ? 'Meta' : 'Control')) setModHeld(false); }, true);
 addEventListener('mousemove', e => { if (modKey(e) !== document.body.classList.contains('mod-held')) setModHeld(modKey(e)); }, true);
@@ -657,6 +684,7 @@ function renderGrid() {
   }).join('');
   grid.innerHTML = (keys.length ? sectionsHtml : '<p class="empty-board">Пока нет ни одной сессии. Добавь проект справа →</p>')
     + `<button class="add-project" id="add-project" title="Добавить проект на доску">+ проект</button>`;
+  markPaths();
 }
 
 async function loadSessions() {
@@ -779,7 +807,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) fitT
 
 document.getElementById('grid').addEventListener('click', e => {
   const fpath = e.target.closest('.fpath');
-  if (fpath && modKey(e)) {  // Cmd+клик по пути: показать файл в Finder, плитку не выбирать
+  if (fpath && modKey(e) && fpath.classList.contains('ok')) {  // Cmd+клик по пути: показать файл в Finder, плитку не выбирать
     e.stopPropagation(); e.preventDefault();
     revealPath(fpath.closest('.tile').dataset.name, fpath.dataset.path);
     return;

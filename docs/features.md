@@ -78,7 +78,7 @@ name inside the project.
 | Terminal panel | **Cmd+Shift+click** (Ctrl+Shift+click) | file shown in the file manager |
 | Terminal panel | Cmd+click | file opened in the board's editor (unchanged) |
 
-Hold the modifier to see paths underlined. If a name matches several files, the board asks which one.
+Hold the modifier to see paths underlined — only those the board found as files. If a name matches several files, the board asks which one.
 
 The file manager is chosen by the server's OS: macOS — `open -R` (Finder, file selected); Windows —
 `explorer /select,`; Linux — the freedesktop `FileManager1.ShowItems` D-Bus call (GNOME, KDE, Xfce, Cinnamon), then
