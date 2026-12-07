@@ -8,13 +8,13 @@ lets you answer them — by keyboard, by voice, from the browser terminal or fro
 > **Status:** macOS only. The UI is in Russian. Source-available, non-commercial — see [License](#license).
 
 <p align="center">
-  <img src="docs/img/board-desktop.png" alt="Доска на компьютере (десктоп-версия): колонки проектов, плитки агентов со статусами «работает», «свободен», «ждёт ответа»">
-  <br><em>Десктоп-версия доски в браузере на Mac: колонки проектов, плитки агентов со статусами «работает», «свободен», «ждёт ответа».</em>
+  <img src="docs/img/board-desktop.png" alt="Desktop version of the board: project columns with agent tiles showing their status — working, idle, waiting for an answer">
+  <br><em>Desktop version: the board in a browser on the Mac — project columns, agent tiles with their status (working, idle, waiting for an answer).</em>
 </p>
 
 <p align="center">
-  <img src="docs/img/board-mobile.png" width="260" alt="Доска с телефона через ngrok: та же доска в мобильной вёрстке">
-  <br><em>Вид с телефона: та же доска снаружи через туннель ngrok, мобильная вёрстка.</em>
+  <img src="docs/img/board-mobile.png" width="260" alt="Mobile view: the same board opened on a phone through an ngrok tunnel">
+  <br><em>Mobile view: the same board on a phone, reached from outside through an ngrok tunnel.</em>
 </p>
 
 ## Who is it for
@@ -51,7 +51,7 @@ The voice dispatcher is a Claude Code session you talk to: dictate with [Wispr F
 
 <!-- TODO(screenshot): docs/img/voice-wispr-flow.png — реальный кадр: оверлей Wispr Flow во время диктовки и
      надиктованный текст в терминале диспетчера (демо-доска, без личных данных). Как снять — docs/dispatcher.md. -->
-> 📸 *Скриншот голосового ввода через Wispr Flow будет добавлен.*
+> 📸 *Screenshot of voice input via Wispr Flow coming soon.*
 
 ## Architecture
 

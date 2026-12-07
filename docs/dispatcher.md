@@ -14,7 +14,7 @@ summarizes them out loud and relays your answers, using only the `sess` CLI.
      4. Пока виден оверлей Wispr Flow (или сразу после вставки текста, до Enter) — снять окно:
         screencapture -o -w docs/img/voice-wispr-flow.png  (клик по окну браузера) или Cmd+Shift+4, затем пробел.
      5. Проверить кадр на личные данные, заменить эту заглушку картинкой с подписью. -->
-> 📸 *Скриншот: голосовое управление диспетчером через Wispr Flow — будет добавлен.*
+> 📸 *Screenshot: controlling the dispatcher by voice via Wispr Flow — coming soon.*
 
 ```
 you (voice) ──► dispatcher (Claude Code in the repo: CLAUDE.md + your CLAUDE.personal.md)
