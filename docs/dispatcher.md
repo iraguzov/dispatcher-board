@@ -5,16 +5,10 @@ follows the rules in [`CLAUDE.md`](../CLAUDE.md). You talk to it (system-wide di
 [Wispr Flow](first-run.md#8-wispr-flow) or macOS Dictation); it does no coding itself — it reads the agents' screens,
 summarizes them out loud and relays your answers, using only the `sess` CLI.
 
-<!-- TODO(screenshot): docs/img/voice-wispr-flow.png. Снимает владелец на своём Mac, рисовать или имитировать
-     интерфейс Wispr Flow нельзя:
-     1. Поднять демо-доску без личных данных (только нейтральные проекты вроде myapp/shop) и открыть терминал
-        диспетчера (кнопка «Запустить диспетчера» → терминал справа).
-     2. Запустить Wispr Flow, поставить курсор в поле ввода Claude Code в терминале диспетчера.
-     3. Зажать клавишу диктовки Wispr Flow и продиктовать нейтральную команду, например «что там у майапп два».
-     4. Пока виден оверлей Wispr Flow (или сразу после вставки текста, до Enter) — снять окно:
-        screencapture -o -w docs/img/voice-wispr-flow.png  (клик по окну браузера) или Cmd+Shift+4, затем пробел.
-     5. Проверить кадр на личные данные, заменить эту заглушку картинкой с подписью. -->
-> 📸 *Screenshot: controlling the dispatcher by voice via Wispr Flow — coming soon.*
+<p align="center">
+  <img src="img/voice-input.png" alt="Voice input window of the board: the dictated text, addressed to the selected agent, ready to edit and send">
+  <br><em>The board's own voice input (Space on a selected tile) — the same idea for a single agent: dictate, check, send.</em>
+</p>
 
 ```
 you (voice) ──► dispatcher (Claude Code in the repo: CLAUDE.md + your CLAUDE.personal.md)

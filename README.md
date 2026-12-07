@@ -49,9 +49,10 @@ The voice dispatcher is a Claude Code session you talk to: dictate with [Wispr F
 (or macOS Dictation) into its terminal, it reads the agents' screens and relays your answers. Details:
 [docs/dispatcher.md](docs/dispatcher.md).
 
-<!-- TODO(screenshot): docs/img/voice-wispr-flow.png — реальный кадр: оверлей Wispr Flow во время диктовки и
-     надиктованный текст в терминале диспетчера (демо-доска, без личных данных). Как снять — docs/dispatcher.md. -->
-> 📸 *Screenshot of voice input via Wispr Flow coming soon.*
+<p align="center">
+  <img src="docs/img/voice-input.png" alt="Voice input window of the board: the dictated text, addressed to the selected agent, ready to edit and send">
+  <br><em>Voice input: press Space, dictate a task — it is transcribed locally and sent to the selected agent.</em>
+</p>
 
 ## Architecture
 
