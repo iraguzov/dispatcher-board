@@ -1723,6 +1723,11 @@ LOGIN_HTML = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 </form></body></html>"""
 
 
+# Установка доски как приложения (PWA, без service worker): манифест и иконки отдаются и без входа
+PWA_FILES = {'/manifest.webmanifest': 'application/manifest+json; charset=utf-8',
+             **{f'/icon{k}-{n}.png': 'image/png' for k in ('', '-maskable') for n in (192, 512)}}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
@@ -1979,6 +1984,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split('?', 1)[0]
+        if p in PWA_FILES:  # манифест и иконки — без входа: Chrome скачивает их без cookie, а секретов в них нет
+            with open(os.path.join(HERE, p.lstrip('/')), 'rb') as f:
+                return self._bytes(f.read(), PWA_FILES[p])
         if not self.authed():  # снаружи без cookie: страница — форма логина, остальное (вкл. /tty, ws) — 401
             return self.send_login() if p == '/' else self._json(401, {'error': 'нужен вход'})
         if p == '/tty' or p.startswith('/tty/'):
@@ -1993,12 +2001,6 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/editor.js':
             with open(os.path.join(HERE, 'editor.js'), 'rb') as f:
                 self._bytes(f.read(), 'text/javascript; charset=utf-8')
-        elif path == '/manifest.webmanifest':  # установка доски как приложения «Терминальная» (без service worker)
-            with open(os.path.join(HERE, 'manifest.webmanifest'), 'rb') as f:
-                self._bytes(f.read(), 'application/manifest+json; charset=utf-8')
-        elif path in ('/icon-192.png', '/icon-512.png'):
-            with open(os.path.join(HERE, path.lstrip('/')), 'rb') as f:
-                self._bytes(f.read(), 'image/png')
         elif path == '/api/sessions':
             self._json(200, all_sessions())
         elif path == '/api/sound':

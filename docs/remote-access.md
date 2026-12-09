@@ -93,8 +93,10 @@ the board.
 
 ## On the phone
 
-Open the tunnel URL, log in (the cookie lasts 30 days), optionally "Add to Home Screen". See
-[features.md#mobile](features.md#mobile) for the mobile terminal input.
+Open the tunnel URL and log in (the cookie lasts 30 days). Then install the board as an app: in Android Chrome
+⋮ → **Install app** / **Add to Home screen**, on iPhone Safari Share → **Add to Home Screen**. Launched from the home
+screen it opens full screen, without browser UI ([features.md#install-as-an-app](features.md#install-as-an-app)).
+See [features.md#mobile](features.md#mobile) for the mobile terminal input.
 
 ## Security
 

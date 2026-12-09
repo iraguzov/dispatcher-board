@@ -153,4 +153,20 @@ The same URL works on a phone — on the same Wi-Fi via [phone access](#phone-ac
 
 ## Install as an app
 
-In Chrome: address bar → Install «Терминальная». The board opens in its own window.
+The board is a Progressive Web App (web app manifest + icons, no service worker): it installs like an app and opens
+**full screen** without browser UI.
+
+- **Desktop Chrome / Edge:** install icon in the address bar → Install «Терминальная». The board opens in its own
+  window.
+- **Android, Google Chrome:** open the board, ⋮ menu → **Install app** (or **Add to Home screen**) → Install. Launch it
+  from the home screen icon: it opens full screen, the status bar takes the board's background color, content stays
+  clear of the camera cutout and the gesture bar (`viewport-fit=cover` + `env(safe-area-inset-*)`, heights in `dvh`).
+- **iPhone, Safari:** Share → **Add to Home Screen**.
+
+Chrome offers a real install only on a secure origin: `http://127.0.0.1` on the computer, or the HTTPS address of a
+tunnel ([remote-access.md](remote-access.md)). Over plain `http://<LAN-IP>` ([phone access](#phone-access)) Chrome
+can still add a home-screen shortcut, but it opens as a browser tab, not full screen.
+
+The manifest (`ui/manifest.webmanifest`) and icons (`ui/icon-*.png`, including maskable ones for Android's adaptive
+icons) are served without login, so the install works through a tunnel too; they contain nothing private.
+`scripts/make-icons.py` regenerates the icons.

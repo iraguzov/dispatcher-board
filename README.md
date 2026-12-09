@@ -42,6 +42,7 @@ lets you answer them — by keyboard, by voice, from the browser terminal or fro
 | **Restore after reboot** | The board snapshots sessions every minute; `sess restore` / the "Restore sessions" button brings them back with `claude --resume`. |
 | **Second Mac** | Sessions on another Mac over SSH appear as `host:name` and work like local ones. |
 | **Mobile & external access** | Responsive UI with a mobile terminal input; reach it from anywhere through ngrok or Cloudflare Tunnel behind a login form. |
+| **Installable app (PWA)** | Install the board from Chrome (desktop or Android: ⋮ → Install app) or Safari (Add to Home Screen); it opens full screen and respects the notch and gesture bar. |
 | **Phone access button** | Header button with a phone icon: *Local (same Wi-Fi)* opens the board on your network with a QR code to scan (no password — trusted networks only); *Over the internet* lets you pick ngrok / your own server / Cloudflare and hands the setup request to the voice dispatcher. |
 | **`sess` CLI** | Everything the board does is scriptable: `sess ls / new / read / send / key / run / wait / restore / say`. |
 
