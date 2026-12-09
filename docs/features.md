@@ -117,6 +117,13 @@ the Mac, not on your phone. Sessions on a second Mac are not supported.
   `http` on the LAN too (no HTTPS needed). The Mac keeps playing as before; the board's mute and volume apply here
   too (iOS ignores page volume — use the phone's buttons).
 - **Phone icon** — [phone access](#phone-access): local Wi-Fi access with a QR code, or a request to set up internet access. Highlighted while local access is on.
+- **Aa** — text size, remembered per device (`localStorage`), with finger-sized **−/+** buttons and «Сбросить» (reset):
+  - **Доска** (board) — 80–130 % in 10 % steps. Scales the header buttons, tiles, the panel header and dialogs, so at
+    80 % all header buttons fit in one row on a phone. Safe-area insets, the keyboard handling and full-screen layout
+    are not scaled.
+  - **Терминал** (terminal) — 8–24 px font in the embedded terminal (default 13). The terminal re-fits its rows and
+    columns and tmux follows. The same **Aa** sits in the terminal panel header, so it works with the terminal full
+    screen too.
 
 ## Phone access
 
@@ -157,7 +164,8 @@ The same URL works on a phone — on the same Wi-Fi via [phone access](#phone-ac
 - columns stack vertically, the page scrolls natively, no pull-to-refresh;
 - the terminal gets its own one-line input field with **Send** and **Enter** buttons (iOS predictive text and
   multi-line input work), a paperclip to upload files, and finger scrolling of the terminal history;
-- it can be added to the home screen and opens full screen without Safari chrome.
+- it can be added to the home screen and opens full screen without Safari chrome;
+- **Aa** in the header makes the board and the terminal text smaller or larger ([header](#header)).
 
 ## Install as an app
 

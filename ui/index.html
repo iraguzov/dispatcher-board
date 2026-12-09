@@ -15,7 +15,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Диспетчер">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<script>if (navigator.standalone) document.documentElement.classList.add('ios-standalone');</script>
+<script>
+if (navigator.standalone) document.documentElement.classList.add('ios-standalone');
+try {  // масштаб доски (кнопка «Aa») ставим до отрисовки — без мигания крупным шрифтом
+  const z = +localStorage.getItem('uiZoom');
+  if (z >= 80 && z <= 130 && z !== 100) { document.documentElement.classList.add('ui-zoomed'); document.documentElement.style.setProperty('--ui-zoom', z / 100); }
+} catch (e) {}
+</script>
 <style>
   :root {
     --bg: #f5f5f3; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
@@ -393,6 +399,28 @@
     .panel.collapsed button.head-mic { padding: 0 12px; }
     .panel.collapsed .panel-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
+
+  /* Масштаб доски (кнопка «Aa»). zoom — только на содержимом: кнопки шапки, плитки, шапка панели, диалоги.
+     Контейнеры с отступами под вырез, высотой экрана и клавиатурой (body, header, .board, .panel, .quick) не
+     масштабируются — иначе safe-area и dvh ужимались бы вместе с текстом. При 100% класса нет: вёрстка как раньше.
+     Терминал (iframe) не трогаем: у него свой размер шрифта. */
+  html.ui-zoomed header > *, html.ui-zoomed .grid, html.ui-zoomed .panel-head, html.ui-zoomed .term-empty,
+  html.ui-zoomed .quick-box, html.ui-zoomed .info-pop > * { zoom: var(--ui-zoom); }
+  html.ui-zoomed .quick-box { max-height: 100%; overflow: auto; }  /* крупный диалог не вылезает за экран */
+  /* Промежутки и поля шапки — тоже по масштабу (сама шапка не под zoom из-за safe-area): на 80% все кнопки в один ряд */
+  html.ui-zoomed header { gap: calc(16px * var(--ui-zoom)); padding-left: calc(20px * var(--ui-zoom) + env(safe-area-inset-left)); padding-right: calc(20px * var(--ui-zoom) + env(safe-area-inset-right)); }
+  @media (max-width: 600px) { html.ui-zoomed header { row-gap: calc(8px * var(--ui-zoom)); column-gap: calc(10px * var(--ui-zoom)); } }
+  .size-btn .aa { font-size: 15px; font-weight: 650; letter-spacing: -.02em; line-height: 1; }
+  #panel-size { font-size: 12px; font-weight: 650; }
+  .panel.collapsed #panel-size { display: none; }
+  /* Окно размеров: само не масштабируется — кнопки не уезжают из-под пальца, пока жмёшь «−/+» */
+  .size-pop { position: fixed; top: 60px; right: 14px; z-index: 61; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.3); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .size-pop[hidden] { display: none; }
+  .size-row { display: grid; grid-template-columns: 5.6em 44px 3.6em 44px; align-items: center; gap: 6px; }
+  .size-row button { height: 44px; padding: 0; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+  .size-row button:disabled { opacity: .35; cursor: default; }
+  .size-row output { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .size-pop .btn { align-self: stretch; }
 </style>
 </head>
 <body>
@@ -404,6 +432,7 @@
   <button class="sound-btn" id="phone-btn" title="Доступ с телефона" aria-label="Доступ с телефона" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
   </button>
+  <button class="sound-btn size-btn" id="size-btn" title="Размер шрифта доски и терминала" aria-label="Размер шрифта" aria-haspopup="dialog" aria-expanded="false"><span class="aa">Aa</span></button>
   <button class="sound-btn" id="info-btn" title="Что умеет доска и горячие клавиши" aria-label="Справка о доске">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11.5v5"/><circle cx="12" cy="7.6" r=".7" fill="currentColor" stroke="none"/></svg>
   </button>
@@ -426,6 +455,11 @@
     </div>
   </div>
 </header>
+<div class="size-pop" id="size-pop" role="dialog" aria-label="Размер шрифта" hidden>
+  <div class="size-row"><span>Доска</span><button type="button" data-size="ui" data-step="-1" aria-label="Доска мельче">−</button><output id="size-ui" aria-live="polite"></output><button type="button" data-size="ui" data-step="1" aria-label="Доска крупнее">+</button></div>
+  <div class="size-row"><span>Терминал</span><button type="button" data-size="term" data-step="-1" aria-label="Шрифт терминала мельче">−</button><output id="size-term" aria-live="polite"></output><button type="button" data-size="term" data-step="1" aria-label="Шрифт терминала крупнее">+</button></div>
+  <button type="button" class="btn" id="size-reset">Сбросить</button>
+</div>
 <div class="info-pop" id="info-pop" hidden>
   <h2>Что умеет доска</h2>
   <dl>
@@ -440,6 +474,7 @@
     <dt>Восстановление сессий</dt><dd>После перезагрузки Mac кнопка «Восстановить сессии» поднимает их из снимка.</dd>
     <dt>Кнопка диспетчера</dt><dd>«Запустить диспетчера» открывает основного диспетчера, если он закрыт.</dd>
     <dt>Доступ с телефона</dt><dd>Кнопка с телефоном: открыть доску на телефоне в той же Wi-Fi по QR-коду (без пароля, только в доверенной сети) или попросить диспетчера настроить доступ через интернет.</dd>
+    <dt>Размер шрифта</dt><dd>Кнопка «Aa»: масштаб доски (80–130%) и шрифт терминала, у каждого устройства свой. Та же кнопка есть в шапке терминала.</dd>
     <dt>Установка как приложение</dt><dd>В Chrome доску можно установить как приложение «Терминальная» — отдельным окном.</dd>
   </dl>
   <h2>Горячие клавиши</h2>
@@ -481,6 +516,7 @@
       <button id="files-toggle" aria-pressed="false" title="Показать или спрятать файлы над терминалом">Файлы</button>
       <button class="btn rec head-mic" id="mic" title="Продиктовать: кнопка или пробел, когда курсор не в терминале. Пробел+Tab — свернуть или развернуть панель" aria-label="Продиктовать">🎙<span class="mic-label"> Продиктовать</span></button>
       <button class="toggle" id="panel-kill" title="Закрыть сессию" aria-label="Закрыть сессию" hidden></button>
+      <button class="toggle" id="panel-size" title="Размер шрифта терминала и доски" aria-label="Размер шрифта" aria-haspopup="dialog">Aa</button>
       <button class="toggle" id="panel-full" title="На весь экран" aria-label="На весь экран">⤢</button>
     </div>
     <div class="panel-body" id="panel-body">
@@ -2048,6 +2084,51 @@ document.addEventListener('fullscreenchange', () => {
 function tickClock() {
   document.getElementById('clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
+
+// Размер шрифта: масштаб доски (80–130%) и шрифт терминала (8–24 px) — свои на каждом устройстве (localStorage).
+// Окно открывают «Aa» в шапке и «Aa» в шапке панели (её видно и когда терминал на весь экран).
+const SIZES = { ui: { key: 'uiZoom', min: 80, max: 130, step: 10, def: 100, fmt: v => v + '%' },
+                term: { key: 'termFont', min: 8, max: 24, step: 1, def: 13, fmt: v => v + ' px' } };
+const sizePop = document.getElementById('size-pop'), sizeOpeners = [document.getElementById('size-btn'), document.getElementById('panel-size')];
+const sizeGet = k => { const r = SIZES[k]; let v = 0; try { v = +localStorage.getItem(r.key); } catch (e) {} return v >= r.min && v <= r.max ? v : r.def; };
+function sizeApply(k, v) {
+  if (k === 'ui') {
+    document.documentElement.classList.toggle('ui-zoomed', v !== 100);
+    document.documentElement.style.setProperty('--ui-zoom', v / 100);
+  } else {
+    try { const w = termEl.contentWindow; if (w && w.dispatcherFont) w.dispatcherFont(v); } catch (e) {}  // терминал — тот же origin
+  }
+  document.getElementById('size-' + k).textContent = SIZES[k].fmt(v);
+  sizePop.querySelectorAll(`[data-size="${k}"]`).forEach(b => { b.disabled = +b.dataset.step < 0 ? v <= SIZES[k].min : v >= SIZES[k].max; });
+}
+function sizeSet(k, v) {
+  try { if (v === SIZES[k].def) localStorage.removeItem(SIZES[k].key); else localStorage.setItem(SIZES[k].key, String(v)); } catch (e) {}
+  sizeApply(k, v);
+}
+function placeSizePop(btn) {  // под нажатой кнопкой, по её правому краю, в пределах экрана
+  const r = btn.getBoundingClientRect(), w = sizePop.offsetWidth, h = sizePop.offsetHeight;
+  sizePop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  sizePop.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 8)) + 'px';
+  sizePop.style.right = 'auto';
+}
+function toggleSizePop(btn) {
+  const open = sizePop.hidden || sizePop.dataset.from !== btn.id;
+  sizePop.hidden = !open;
+  sizeOpeners.forEach(b => b.setAttribute('aria-expanded', String(open && b === btn)));
+  if (open) { sizePop.dataset.from = btn.id; placeSizePop(btn); }
+}
+Object.keys(SIZES).forEach(k => sizeApply(k, sizeGet(k)));
+sizeOpeners.forEach(b => b.addEventListener('click', e => { e.stopPropagation(); toggleSizePop(b); }));
+sizePop.addEventListener('click', e => {
+  const b = e.target.closest('[data-size]');
+  if (b) { const k = b.dataset.size, r = SIZES[k]; sizeSet(k, Math.min(r.max, Math.max(r.min, sizeGet(k) + r.step * b.dataset.step))); }
+  else if (e.target.closest('#size-reset')) Object.keys(SIZES).forEach(k => sizeSet(k, SIZES[k].def));
+  const from = document.getElementById(sizePop.dataset.from);
+  if (from && from.offsetParent) placeSizePop(from);  // кнопка «Aa» в шапке сдвинулась вместе с масштабом
+});
+termEl.addEventListener('load', () => sizeApply('term', sizeGet('term')));
+document.addEventListener('click', e => { if (!sizePop.hidden && !sizePop.contains(e.target)) sizePop.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sizePop.hidden) { e.preventDefault(); e.stopPropagation(); sizePop.hidden = true; } }, true);
 
 tickClock();
 setInterval(tickClock, 15000);

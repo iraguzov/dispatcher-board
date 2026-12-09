@@ -453,6 +453,23 @@
       return false;  // keypress и keyup этих сочетаний xterm.js тоже не отдаём
     });
   }
+  // Размер шрифта терминала выбирают на доске (кнопка «Aa»); он хранится в localStorage — origin у доски и терминала
+  // один (/tty проксирует доска). ttyd ставит fontSize из своих настроек (-t fontSize=13) при каждом подключении,
+  // поэтому выбранный размер сверяем постоянно, а не один раз. term.fit() пересчитывает строки/столбцы и шлёт их в tmux.
+  const FONT_KEY = 'termFont', FONT_MIN = 8, FONT_MAX = 24;
+  const readFont = () => { let v = 0; try { v = +localStorage.getItem(FONT_KEY); } catch (e) {} return v >= FONT_MIN && v <= FONT_MAX ? v : 0; };
+  let wantFont = readFont();
+  function applyFont() {
+    const t = window.term;
+    if (!wantFont || !t || !t.options || t.options.fontSize === wantFont) return;
+    t.options.fontSize = wantFont;
+    try { if (t.fit) t.fit(); } catch (e) {}
+  }
+  window.dispatcherFont = n => { if (n >= FONT_MIN && n <= FONT_MAX) { wantFont = n; applyFont(); } };  // доска зовёт напрямую
+  addEventListener('storage', e => { if (e.key === FONT_KEY || e.key === null) { wantFont = readFont() || 13; applyFont(); } });
   // window.term ttyd создаёт после подключения и заново при переподключении
-  setInterval(() => { if (window.term && window.term.attachCustomKeyEventHandler) hook(window.term); }, 200);
+  setInterval(() => {
+    if (window.term && window.term.attachCustomKeyEventHandler) hook(window.term);
+    applyFont();
+  }, 200);
 })();
