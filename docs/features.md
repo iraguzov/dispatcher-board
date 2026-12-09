@@ -111,6 +111,11 @@ the Mac, not on your phone. Sessions on a second Mac are not supported.
 - **Speaker** — mute/unmute the dispatcher's voice (`sess say`); hover for the volume slider. Applies immediately,
   even to a phrase being spoken.
 - **ⓘ** — cheat sheet; **full-screen** button.
+- **Headphones** — «Слушать голос здесь»: play the dispatcher's voice ([`sess say`](sess.md)) on *this* device, e.g.
+  your phone. Off by default on every device; the first tap turns it on and is also the user gesture the browser
+  needs before it allows sound. After a page reload the button blinks until you tap anywhere. Works over plain
+  `http` on the LAN too (no HTTPS needed). The Mac keeps playing as before; the board's mute and volume apply here
+  too (iOS ignores page volume — use the phone's buttons).
 - **Phone icon** — [phone access](#phone-access): local Wi-Fi access with a QR code, or a request to set up internet access. Highlighted while local access is on.
 
 ## Phone access

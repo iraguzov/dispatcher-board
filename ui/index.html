@@ -306,6 +306,11 @@
   .dlg-box { width: min(460px, 100%); }
   /* Доступ с телефона: кнопка в шапке светится, пока открыт доступ по Wi-Fi */
   #phone-btn.on { color: var(--asks); border-color: var(--asks); }
+  /* «Слушать голос здесь»: включено — акцент; включено, но браузер ещё не дал звук (нужен тап) — пульсирует */
+  #voice-here.on { color: var(--accent); border-color: var(--accent); }
+  #voice-here.locked { color: var(--asks); border-color: var(--asks); animation: voice-tap 1.6s ease-in-out infinite; }
+  @keyframes voice-tap { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { #voice-here.locked { animation: none; } }
   .phone-box { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .phone-close { border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
   .phone-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--bg); }
@@ -404,6 +409,9 @@
   </button>
   <button class="sound-btn" id="page-full" title="Вся страница на весь экран" aria-label="Вся страница на весь экран" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="sound-btn" id="voice-here" title="Слушать голос диспетчера на этом устройстве" aria-label="Слушать голос диспетчера на этом устройстве" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/></svg>
   </button>
   <div class="sound" id="sound">
     <button class="sound-btn" id="sound-btn" title="Голос диспетчера: выключить" aria-label="Голос диспетчера: выключить">
@@ -1901,6 +1909,117 @@ soundVol.addEventListener('input', () => {
 });
 soundVol.addEventListener('pointerup', () => soundVol.blur());  // иначе пробел не откроет диктовку
 fetch('/api/sound').then(r => r.json()).then(showSound).catch(() => {});
+
+// ─── Голос диспетчера на этом устройстве ───
+// sess say кладёт каждую фразу (WAV) на доску; здесь длинный опрос /api/say/next и проигрывание в <audio>.
+// Мак играет свою копию как раньше. Браузер не даёт звук без жеста пользователя: тап по кнопке и есть разрешение —
+// в нём один и тот же <audio> проигрывает тишину, после этого браузер позволяет ему играть фразы сам.
+// Выбор помнит устройство (localStorage); после перезагрузки страницы звук снова разблокирует первый тап.
+// HTTPS не нужен (в отличие от микрофона): работает и по http в локальной сети.
+const voiceBtn = document.getElementById('voice-here');
+const voiceAudio = new Audio();
+voiceAudio.preload = 'auto';
+voiceAudio.setAttribute('playsinline', '');
+const voicePref = { get: () => { try { return localStorage.getItem('voiceHere'); } catch (e) { return null; } },
+                    set: v => { try { localStorage.setItem('voiceHere', v); } catch (e) {} } };  // editor.js с remember/recall грузится позже
+let voiceOn = voicePref.get() === '1', voiceUnlocked = false, voiceCursor = null, voiceAbort = null;
+const voiceQueue = [];
+let voicePlaying = false;
+const SILENT_WAV = (() => {  // 0,05 с тишины: PCM 8 кГц, 8 бит
+  const n = 400, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+  const str = (o, t) => [...t].forEach((c, i) => b[o + i] = c.charCodeAt(0));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+})();
+function showVoice() {
+  voiceBtn.classList.toggle('on', voiceOn && voiceUnlocked);
+  voiceBtn.classList.toggle('locked', voiceOn && !voiceUnlocked);
+  voiceBtn.setAttribute('aria-pressed', String(voiceOn));
+  voiceBtn.title = voiceBtn.ariaLabel = !voiceOn ? 'Слушать голос диспетчера на этом устройстве'
+    : voiceUnlocked ? 'Голос диспетчера звучит на этом устройстве — нажми, чтобы выключить'
+    : 'Нажми, чтобы браузер разрешил звук: голос диспетчера на этом устройстве';
+}
+async function unlockVoice() {  // только из обработчика жеста
+  try {
+    voiceAudio.muted = false;
+    voiceAudio.src = SILENT_WAV;
+    await voiceAudio.play();
+    voiceUnlocked = true;
+  } catch (e) {
+    voiceUnlocked = false;
+  }
+  showVoice();
+  return voiceUnlocked;
+}
+async function playNextVoice() {
+  if (voicePlaying || !voiceQueue.length) return;
+  voicePlaying = true;
+  const id = voiceQueue.shift();
+  try {
+    const s = await fetch('/api/sound').then(r => r.json()).catch(() => ({ muted: false, volume: 100 }));
+    if (s.muted || !voiceOn) throw 0;
+    const r = await fetch('/api/say/' + id + '.wav');
+    if (!r.ok) throw 0;
+    const url = URL.createObjectURL(await r.blob());  // blob, а не ссылка: Safari не нужны Range-запросы
+    voiceAudio.volume = Math.max(0, Math.min(1, s.volume / 100));
+    voiceAudio.src = url;
+    await new Promise(done => {
+      voiceAudio.onended = voiceAudio.onerror = done;
+      voiceAudio.play().catch(err => {  // разрешение пропало (страницу перезагрузили) — ждём тапа
+        if (err && err.name === 'NotAllowedError') { voiceUnlocked = false; showVoice(); }
+        done();
+      });
+    });
+    URL.revokeObjectURL(url);
+  } catch (e) { /* фраза пропущена */ }
+  voicePlaying = false;
+  playNextVoice();
+}
+async function voiceLoop() {
+  while (voiceOn) {
+    const ctrl = new AbortController();
+    voiceAbort = ctrl;
+    try {
+      const r = await (await fetch(`/api/say/next?after=${encodeURIComponent(voiceCursor || 'now')}&wait=25`, { signal: ctrl.signal })).json();
+      if (voiceCursor) for (const it of r.items) if (r.now - it.ms < 60000) voiceQueue.push(it.id);  // после сна — без пачки старых фраз
+      voiceCursor = r.cursor;
+      playNextVoice();
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      await new Promise(done => setTimeout(done, 3000));
+    }
+  }
+}
+function setVoice(on) {
+  voiceOn = on;
+  voicePref.set(on ? '1' : '0');
+  if (voiceAbort) voiceAbort.abort();
+  voiceAbort = null;
+  voiceQueue.length = 0;
+  if (!on) { voiceAudio.pause(); voiceCursor = null; }
+  else voiceLoop();
+  showVoice();
+}
+voiceBtn.addEventListener('click', async () => {
+  voiceBtn.blur();
+  if (!voiceOn) {
+    if (await unlockVoice()) { setVoice(true); toast('Голос диспетчера будет звучать на этом устройстве'); }
+    else toast('Браузер не дал включить звук — попробуй ещё раз');
+  } else if (!voiceUnlocked) {
+    if (await unlockVoice()) toast('Звук на этом устройстве включён');
+  } else {
+    setVoice(false);
+    toast('Голос на этом устройстве выключен');
+  }
+});
+// Включено, но после перезагрузки звук заблокирован: разблокирует первый же тап или клавиша где угодно
+for (const ev of ['pointerdown', 'keydown']) {
+  document.addEventListener(ev, () => { if (voiceOn && !voiceUnlocked) unlockVoice(); }, { capture: true });
+}
+showVoice();
+if (voiceOn) voiceLoop();
 
 // Вся страница на весь экран: без вкладок и адресной строки браузера. Esc при этом уходит
 // в терминал, как обычно (keyboard.lock); выйти — эта же кнопка или зажать Esc

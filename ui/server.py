@@ -416,6 +416,57 @@ def sound():
     return {'muted': os.path.exists(MUTED_FILE), 'volume': volume}
 
 
+# ─── Голос диспетчера в браузере («Слушать голос здесь») ───
+# sess say кладёт копию каждой фразы (WAV) в SAY_DIR как <мс>-<pid>.wav. Устройство с включённым голосом держит
+# длинный опрос /api/say/next и проигрывает новые фразы у себя; на маке звук по-прежнему играет sess-play.
+SAY_DIR = os.path.join(SOUND_DIR, 'say')
+SAY_RE = re.compile(r'^(\d{10,16})-(\d{1,9})\.wav$')
+SAY_KEEP = 600  # секунд: старые фразы стираем, телефону после сна они не нужны
+SAY_WAIT = 25   # длинный опрос: сколько держать запрос, если новых фраз нет
+CURSOR_RE = re.compile(r'^(\d{1,16})-(\d{1,9})$')  # курсор опроса: id последней фразы или 0-0
+
+
+def _say_key(name):
+    m = SAY_RE.match(name)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def say_items():
+    try:
+        names = os.listdir(SAY_DIR)
+    except OSError:
+        return []
+    now_ms, out = time.time() * 1000, []
+    for n in names:
+        k = _say_key(n)
+        if not k:
+            continue
+        if now_ms - k[0] > SAY_KEEP * 1000:
+            try:
+                os.remove(os.path.join(SAY_DIR, n))
+            except OSError:
+                pass
+            continue
+        out.append((k, n[:-4]))
+    return sorted(out)
+
+
+def say_next(after, wait):
+    """Фразы новее after. after='now' — только узнать курсор (старые фразы новое устройство не проигрывает)."""
+    m = CURSOR_RE.match(after or '')
+    if not m:  # 'now' или мусор: только курсор
+        items = say_items()
+        return {'cursor': items[-1][1] if items else '0-0', 'items': [], 'now': int(time.time() * 1000)}
+    key = (int(m.group(1)), int(m.group(2)))
+    deadline = time.time() + max(0, min(SAY_WAIT, wait))
+    while True:
+        fresh = [(k, i) for k, i in say_items() if k > key]
+        if fresh or time.time() >= deadline:
+            return {'cursor': fresh[-1][1] if fresh else after, 'now': int(time.time() * 1000),
+                    'items': [{'id': i, 'ms': k[0]} for k, i in fresh]}
+        time.sleep(0.25)
+
+
 def set_sound(data):
     os.makedirs(SOUND_DIR, exist_ok=True)
     if 'muted' in data:
@@ -2029,6 +2080,19 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, missing_sessions())
         elif path == '/api/dispatcher':
             self._json(200, dispatcher_state())
+        elif path == '/api/say/next':
+            q = urllib.parse.parse_qs(query)
+            try:
+                wait = float(q.get('wait', ['25'])[0])
+            except ValueError:
+                wait = 25
+            self._json(200, say_next(q.get('after', ['now'])[0], wait))
+        elif path.startswith('/api/say/') and SAY_RE.match(path[len('/api/say/'):]):
+            try:
+                with open(os.path.join(SAY_DIR, path[len('/api/say/'):]), 'rb') as f:
+                    self._bytes(f.read(), 'audio/wav')
+            except OSError:
+                self._json(404, {'error': 'фразы уже нет'})
         elif path == '/api/phone':
             self._json(200, phone_state(self.via_lan()))
         elif path == '/api/screen':

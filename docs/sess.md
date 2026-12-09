@@ -70,7 +70,7 @@ Only for this Mac.
 
 | Command | What it does |
 |---|---|
-| `sess say <text…>` | speak the text (Piper voice, fallback macOS Milena). Silent when muted on the board; volume from the board slider |
+| `sess say <text…>` | speak the text (Piper voice, fallback macOS Milena) on the Mac and on every device where «Слушать голос здесь» is on ([features](features.md#header)). Silent when muted on the board; volume from the board slider |
 | `sess voice [dmitri\|ruslan\|milena]` | show or choose the voice (`dmitri`, `ruslan` — Piper; `milena` — macOS) |
 | `sess demo` | play all voices |
 

@@ -36,19 +36,30 @@ voice_name() { print -r -- "${SESS_VOICE:-$( [[ -f $VOICE_FILE ]] && cat "$VOICE
 # и кнопка на доске действуют сразу, а не со следующей фразы
 PLAY=${0:A:h}/sess-play
 
-speak() {  # локальный нейроголос Piper; если его нет — Milena из macOS
+# Фразы для браузеров: копию каждой фразы доска отдаёт устройствам, где включено «Слушать голос здесь»
+# (ui/server.py, /api/say/…). Каталог состояния — тот же, что у доски по умолчанию.
+SAY_DIR=${DISPATCHER_STATE_DIR:-$HOME/.config/sess}/say
+publish() {  # WAV-файл → $SAY_DIR/<мс>-<pid>.wav; через временное имя, чтобы доска не отдала половину
+  mkdir -p "$SAY_DIR" 2>/dev/null || return 0
+  zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
+  local id=$(( ${EPOCHREALTIME:-$(date +%s)} * 1000 ))
+  id=${id%.*}-$$
+  cp "$1" "$SAY_DIR/.$id.tmp" 2>/dev/null && mv "$SAY_DIR/.$id.tmp" "$SAY_DIR/$id.wav"
+}
+
+speak() {  # локальный нейроголос Piper; если его нет — Milena из macOS. Играет на маке и уходит на доску
   [[ -f $MUTED_FILE ]] && return 0
-  local v text=$1 wav aiff; v=$(voice_name)
-  if [[ $v != milena && -x $PIPER && -f $VOICES/ru_RU-$v-medium.onnx ]]; then
-    wav=$(mktemp -t sess-say).wav
-    if print -r -- "$text" | "$PIPER" -m "$VOICES/ru_RU-$v-medium.onnx" -f "$wav" 2>/dev/null; then
-      "$PLAY" "$wav"; rm -f "$wav"; return
-    fi
-    rm -f "$wav"
+  local v text=$1 wav; v=$(voice_name)
+  wav=$(mktemp -t sess-say).wav
+  if [[ $v != milena && -x $PIPER && -f $VOICES/ru_RU-$v-medium.onnx ]] \
+     && print -r -- "$text" | "$PIPER" -m "$VOICES/ru_RU-$v-medium.onnx" -f "$wav" 2>/dev/null; then
+    :
+  elif ! say -v Milena -r 185 --file-format=WAVE --data-format=LEI16@22050 -o "$wav" -- "$text"; then
+    rm -f "$wav"; return 1   # WAV, а не aiff: его играют и sess-play, и любой браузер
   fi
-  aiff=$(mktemp -t sess-say).aiff   # say пишет в файл, чтобы играл sess-play, как для Piper
-  say -v Milena -r 185 -o "$aiff" -- "$text" && "$PLAY" "$aiff"
-  rm -f "$aiff"
+  publish "$wav"
+  "$PLAY" "$wav"
+  rm -f "$wav"
 }
 
 HOSTS_FILE=~/.config/sess/hosts

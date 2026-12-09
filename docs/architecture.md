@@ -7,6 +7,7 @@
 | Board server | `ui/server.py` | HTTP server on `127.0.0.1:8765` (`ThreadingHTTPServer`, stdlib only). Serves the UI, JSON API, proxies the terminal, runs voice transcription, snapshots sessions. Starts `whisper-server` and `ttyd` as children and stops them on exit |
 | Board UI | `ui/index.html`, `ui/editor.js`, `ui/ttyd-keys.js` | single-page UI polling `/api/sessions`; file editor; key bindings and mobile input injected into the ttyd page |
 | PWA | `ui/manifest.webmanifest`, `ui/icon-*.png`, `scripts/make-icons.py` | install as an app (standalone, full screen with safe-area insets); served without login |
+| Voice on devices | `bin/sess` (`publish`), `ui/server.py` (`/api/say/…`) | `sess say` writes each phrase as WAV and drops a copy into `<state>/say/`; devices with «Слушать голос здесь» long-poll `/api/say/next` and play it in `<audio>`; files older than 10 min are deleted |
 | Phone access | `ui/lanproxy.py`, `ui/qr.py` | optional LAN forwarder `<LAN-IP>:<port>` → board (in-process, off after restart); offline QR code (SVG) of the address |
 | File API | `ui/files.py` | list/search/read/write files inside allowed roots, hash-based conflict detection, reveal a file in the OS file manager |
 | `sess` | `bin/sess` | zsh CLI over tmux (and over ssh for other Macs). The board calls it for `new`, `send`, `key`, `label`, … |
