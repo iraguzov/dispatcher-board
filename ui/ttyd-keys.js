@@ -303,9 +303,11 @@
     if (composer) return composer;
     const style = document.createElement('style');
     style.textContent = `
+      /* safe-area здесь не нужна: терминал встроен в панель доски, которая сама отступает от выреза и индикатора
+         (иначе в iOS-PWA нижний отступ считался дважды — лишняя тёмная полоса) */
       #m-composer{position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:flex;gap:8px;
         align-items:flex-end;box-sizing:border-box;background:#181818;border-top:1px solid #333;
-        padding:8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left))}
+        padding:8px}
       #m-composer textarea{flex:1;min-width:0;height:40px;margin:0;resize:none;box-sizing:border-box;
         font:16px/22px -apple-system,system-ui,sans-serif;color:#eee;background:#1e1e1e;
         border:1px solid #3a3a3a;border-radius:10px;padding:8px 11px;

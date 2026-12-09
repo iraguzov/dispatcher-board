@@ -98,6 +98,9 @@ the Mac, not on your phone. Sessions on a second Mac are not supported.
 - This dictates into tiles only. To talk to the voice dispatcher or any terminal, use system-wide dictation such as
   Wispr Flow ([first run](first-run.md#8-wispr-flow)).
 - Requires ffmpeg, whisper-server and the model — see [configuration](configuration.md#turning-features-on-and-off).
+- Browsers allow the microphone only on a secure origin (HTTPS or `localhost`). On a phone, voice input works through
+  an HTTPS tunnel ([remote-access.md](remote-access.md)), not over plain `http://<LAN-IP>` from
+  [phone access](#phone-access) — the board says so instead of recording.
 
 ## Header
 
@@ -162,6 +165,10 @@ The board is a Progressive Web App (web app manifest + icons, no service worker)
   from the home screen icon: it opens full screen, the status bar takes the board's background color, content stays
   clear of the camera cutout and the gesture bar (`viewport-fit=cover` + `env(safe-area-inset-*)`, heights in `dvh`).
 - **iPhone, Safari:** Share → **Add to Home Screen**.
+
+On the phone the page uses the whole screen: from under the notch / Dynamic Island down to the home indicator. When
+the on-screen keyboard opens, the page shrinks above it (`interactive-widget=resizes-content` on Android; on iOS the
+board measures the keyboard with `visualViewport`), so the terminal input and dialog fields stay visible.
 
 Chrome offers a real install only on a secure origin: `http://127.0.0.1` on the computer, or the HTTPS address of a
 tunnel ([remote-access.md](remote-access.md)). Over plain `http://<LAN-IP>` ([phone access](#phone-access)) Chrome

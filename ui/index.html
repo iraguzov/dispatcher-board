@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Терминальная</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233b5bdb'/%3E%3Cpath d='M8 11l6 5-6 5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='16' y='19' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Диспетчер">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<script>if (navigator.standalone) document.documentElement.classList.add('ios-standalone');</script>
 <style>
   :root {
     --bg: #f5f5f3; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
@@ -32,10 +33,18 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overscroll-behavior-y: contain; }  /* iOS: contain гасит pull-to-refresh/«резину» на скроллере документа, но СОХРАНЯЕТ инерцию (none её убивал и мог заморозить скролл) */
-  /* Высота по видимой части экрана: 100dvh учитывает адресную строку и панель жестов (иначе снизу зазор или чёрная
-     полоса); старые браузеры берут 100vh / -webkit-fill-available. Фон html заливает и зоны выреза. */
-  html { background: var(--bg); height: -webkit-fill-available; }
-  body { height: 100vh; height: -webkit-fill-available; height: 100dvh; }
+  /* Высота страницы. В браузере — по видимой части экрана: 100dvh учитывает адресную строку (фолбэк 100vh).
+     В приложении с домашнего экрана (standalone) vh/dvh не годятся: в iOS-PWA с black-translucent WebKit считает их
+     меньше экрана (без статус-бара) — снизу оставалась чёрная полоса. Там body прибит к краям экрана (fixed, inset 0):
+     от верха под Dynamic Island до низа под домашним индикатором, отступы дают env(safe-area-inset-*).
+     interactive-widget=resizes-content в viewport: на Android клавиатура ужимает страницу, а не перекрывает её.
+     Фон html заливает и зоны выреза. */
+  html { background: var(--bg); }
+  body { height: 100vh; height: 100dvh; }
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    body { position: fixed; inset: 0; height: auto; width: auto; }
+  }
+  html.ios-standalone body { position: fixed; inset: 0; height: auto; width: auto; }  /* старые iOS без display-mode */
   body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
 
   header { flex: 0 0 auto; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
@@ -341,11 +350,16 @@
      жестов. Фон идёт до краёв, а содержимое отодвигаем на env(safe-area-inset-*); на десктопе они равны 0. */
   header { padding-top: calc(12px + env(safe-area-inset-top)); padding-left: calc(20px + env(safe-area-inset-left)); padding-right: calc(20px + env(safe-area-inset-right)); }
   .board { padding-left: calc(20px + env(safe-area-inset-left)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
-  .panel { padding-right: calc(10px + env(safe-area-inset-right)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-  .panel.collapsed { padding-right: calc(8px + env(safe-area-inset-right)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .panel.full { padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+  .panel { padding-right: calc(10px + env(safe-area-inset-right)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }  /* max, а не сумма: терминал доходит до домашнего индикатора */
+  .panel.collapsed { padding-right: calc(8px + env(safe-area-inset-right)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .panel.full { padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
   .quick { padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
   #toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+  /* Экранная клавиатура, которая перекрывает страницу (iOS; Android без interactive-widget): --kb — её высота,
+     считает visualViewport ниже. Терминал на весь экран и диалоги заканчиваются над ней; safe-area под ней не нужна. */
+  body.kb-open .panel.full { bottom: var(--kb); padding-bottom: 8px; }
+  body.kb-open .quick { padding-bottom: calc(16px + var(--kb)); }
+  body.kb-open #toast { bottom: calc(24px + var(--kb)); }
   .info-pop { top: calc(56px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); max-height: 82vh; max-height: 82dvh; }
   .phone-box { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 
@@ -368,8 +382,8 @@
     .panel.collapsed { width: auto; flex: 0 0 auto; height: auto; flex-direction: row; padding-left: calc(8px + env(safe-area-inset-left)); }
     .panel.collapsed .panel-title { display: block; }
     /* Свёрнутая панель внизу телефона — компактный док в один ряд, минимум высоты (а не столбик) */
-    .panel.collapsed .panel-head { flex-direction: row; align-items: center; gap: 8px; min-width: 0;
-      padding-bottom: env(safe-area-inset-bottom); }  /* не под домашний индикатор */
+    .panel.collapsed .panel-head { flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+    .panel.collapsed { padding-top: 8px; }  /* от домашнего индикатора отступает сама панель (max с safe-area), не шапка — иначе отступ вдвое */
     .panel.collapsed button.toggle, .panel.collapsed button.head-mic { width: auto; min-width: 36px; height: 36px; font-size: 15px; }
     .panel.collapsed button.head-mic { padding: 0 12px; }
     .panel.collapsed .panel-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -801,6 +815,25 @@ dispBtn.addEventListener('click', async () => {
   }
 });
 
+// ─── Экранная клавиатура ───
+// На Android с interactive-widget=resizes-content клавиатура сама ужимает страницу (--kb остаётся 0). Где она
+// перекрывает страницу (iOS, старые Android), считаем перекрытие по visualViewport и поднимаем низ интерфейса.
+// Поле ввода терминала живёт в iframe, а iframe клавиатуру не видит: его поднимает сама доска (body.kb-open).
+const vvp = window.visualViewport;
+if (vvp) {
+  const kbUpdate = () => {
+    const kb = Math.max(0, Math.round(window.innerHeight - vvp.height - vvp.offsetTop));
+    const open = kb > 80;  // меньше — панель адреса/жестов, не клавиатура
+    document.body.style.setProperty('--kb', open ? kb + 'px' : '0px');
+    document.body.classList.toggle('kb-open', open);
+    const el = document.activeElement;
+    if (open && el && el !== document.body && el.tagName !== 'IFRAME' && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  };
+  vvp.addEventListener('resize', kbUpdate);
+  vvp.addEventListener('scroll', kbUpdate);
+  kbUpdate();
+}
+
 // ─── Доступ с телефона ───
 // Локально: доска открывает проброс <адрес компьютера в Wi-Fi>:порт → себя (без пароля), показывает адрес и QR.
 // Через интернет: туннель доска сама не поднимает, а передаёт просьбу голосовому диспетчеру.
@@ -1108,7 +1141,12 @@ async function startRec(target, done = null) {
   if (recording) return;
   recTarget = target;
   onRecDone = done;
-  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Запись звука недоступна в этом браузере'); if (done) done(); return; }
+  if (!window.isSecureContext || !navigator.mediaDevices) {  // микрофон браузеры дают только на https и localhost
+    toast('Голосовой ввод требует HTTPS — работает при защищённом (интернет) доступе, не по локальному http');
+    if (done) done();
+    return;
+  }
+  if (!window.MediaRecorder) { toast('Запись звука недоступна в этом браузере'); if (done) done(); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch (e) { toast('Нет доступа к микрофону'); if (done) done(); return; }
