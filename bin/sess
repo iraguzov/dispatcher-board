@@ -23,7 +23,7 @@
 # tmux там вызывается по ssh. restore и say — только на этом Mac.
 
 set -u
-SELF=dispatcher
+SELF=${DISPATCHER_NAME:-dispatcher}  # имя сессии голосового диспетчера (как у доски)
 VOICE_FILE=~/.config/sess/voice
 MUTED_FILE=~/.config/sess/muted     # есть файл — звук выключен (кнопка на доске)
 VOLUME_FILE=~/.config/sess/volume   # громкость 0–100, по умолчанию 100
@@ -146,7 +146,7 @@ case ${1:-} in
     [[ $parent == - ]] && parent=   # «-» — явно без родителя: не наследовать от вызвавшей сессии
     [[ -n $cmd && -n $sub ]] && { print "--cmd и --sub вместе нельзя: --cmd запускает свою программу, --sub — агента подписки"; exit 1 }
     addr "$name"
-    [[ -z $H && $N == $SELF ]] && { print "нельзя создать сессию dispatcher"; exit 1 }
+    [[ -z $H && $N == $SELF ]] && { print "нельзя создать сессию $SELF"; exit 1 }
     tm has-session -t "=$N" 2>/dev/null && { print "сессия $name уже есть"; exit 1 }
     envargs=(); sub_id=; is_claude=1
     if [[ -n $H ]]; then  # второй Mac: папка там; команду берём из --cmd или из host-подписки (её command/host даёт subs.py)
@@ -210,7 +210,7 @@ case ${1:-} in
     # Только на этом Mac; к чужому Mac ($H) авто-родитель не наследуем.
     if (( ! parent_set )) && [[ -z $H && -n ${TMUX_PANE:-} ]]; then
       caller=$(command tmux display -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null)
-      case $caller in dispatcher|dispatcher-<->|'') ;; *) [[ $caller != $N ]] && parent=$caller ;; esac
+      [[ -z $caller || $caller == $SELF || $caller == ${SELF}-<-> ]] || { [[ $caller != $N ]] && parent=$caller }
     fi
     [[ -n $parent && -z $H ]] && ! command tmux has-session -t "=$parent" 2>/dev/null && { print "нет сессии-родителя: $parent"; exit 1 }
     tm new-session -d -s "$N" -c "$dir" "${envargs[@]}" "zsh -ic ${(qq)run_cmd}" "${keep[@]}" || { print "не удалось создать $name"; exit 1 }

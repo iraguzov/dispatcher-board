@@ -8,6 +8,8 @@
   `X-Forwarded-For` / `X-Forwarded-Host` headers; every such request must carry a valid login cookie, otherwise the
   page shows a login form and the API answers 401.
 - The terminal (ttyd) is proxied by the board under `/tty`, so the board port is the **only** port to expose.
+- **Same Wi-Fi, no tunnel:** the header's phone button can open the board on your LAN address with a QR code —
+  without a password, for trusted networks only ([features.md#phone-access](features.md#phone-access)).
 
 ## Before you start
 

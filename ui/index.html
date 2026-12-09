@@ -289,6 +289,31 @@
   .quick textarea.draft { color: var(--muted); }
   .quick .hint { text-align: right; }
   .dlg-box { width: min(460px, 100%); }
+  /* Доступ с телефона: кнопка в шапке светится, пока открыт доступ по Wi-Fi */
+  #phone-btn.on { color: var(--asks); border-color: var(--asks); }
+  .phone-box { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  .phone-close { border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .phone-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--bg); }
+  .phone-tabs button { flex: 1; font: inherit; font-size: 14px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+  .phone-tabs button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .phone-pane { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
+  .phone-pane[hidden] { display: none; }
+  .phone-pane p { margin: 0; }
+  .phone-warn { border: 1px solid var(--asks); border-left-width: 4px; border-radius: 10px; padding: 10px 12px; color: var(--ink); background: color-mix(in srgb, var(--asks) 10%, transparent); }
+  .phone-warn b { color: var(--asks); }
+  .phone-state { font-weight: 600; }
+  .phone-state.on { color: var(--asks); }
+  .phone-addr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .phone-addr a { color: var(--accent); overflow-wrap: anywhere; }
+  .phone-qr { align-self: center; width: 220px; height: 220px; padding: 0; border-radius: 12px; overflow: hidden; background: #fff; }
+  .phone-qr svg { display: block; width: 100%; height: 100%; }
+  .phone-steps { margin: 0; padding-left: 20px; }
+  .phone-note { color: var(--muted); font-size: 13px; }
+  .phone-ways { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .phone-ways label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--bg); cursor: pointer; }
+  .phone-ways input { margin-top: 3px; accent-color: var(--accent); }
+  .phone-ways span { color: var(--muted); font-size: 13px; display: block; }
+  .phone-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   .dlg-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
   .dlg-body .dlg-label { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
   .dlg-body .dlg-meta { color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -331,6 +356,9 @@
   <button class="btn" id="disp-btn" hidden>Запустить диспетчера</button>
   <button class="btn primary" id="restore-btn" hidden>Восстановить сессии</button>
   <span class="clock" id="clock"></span>
+  <button class="sound-btn" id="phone-btn" title="Доступ с телефона" aria-label="Доступ с телефона" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+  </button>
   <button class="sound-btn" id="info-btn" title="Что умеет доска и горячие клавиши" aria-label="Справка о доске">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11.5v5"/><circle cx="12" cy="7.6" r=".7" fill="currentColor" stroke="none"/></svg>
   </button>
@@ -363,6 +391,7 @@
     <dt>Цвета колонок</dt><dd>Кружок у названия колонки задаёт её цвет (16 цветов).</dd>
     <dt>Восстановление сессий</dt><dd>После перезагрузки Mac кнопка «Восстановить сессии» поднимает их из снимка.</dd>
     <dt>Кнопка диспетчера</dt><dd>«Запустить диспетчера» открывает основного диспетчера, если он закрыт.</dd>
+    <dt>Доступ с телефона</dt><dd>Кнопка с телефоном: открыть доску на телефоне в той же Wi-Fi по QR-коду (без пароля, только в доверенной сети) или попросить диспетчера настроить доступ через интернет.</dd>
     <dt>Установка как приложение</dt><dd>В Chrome доску можно установить как приложение «Терминальная» — отдельным окном.</dd>
   </dl>
   <h2>Горячие клавиши</h2>
@@ -457,6 +486,17 @@
   </div>
 </div>
 
+<div class="quick" id="phone">
+  <div class="quick-box phone-box" role="dialog" aria-modal="true" aria-labelledby="phone-title">
+    <div class="quick-head"><span class="quick-to" id="phone-title">Доступ с телефона</span><button type="button" class="phone-close" id="phone-close" aria-label="Закрыть">×</button></div>
+    <div class="phone-tabs" role="tablist">
+      <button type="button" role="tab" id="phone-tab-lan" class="on" aria-selected="true">Локально (та же Wi-Fi)</button>
+      <button type="button" role="tab" id="phone-tab-net" aria-selected="false">Через интернет</button>
+    </div>
+    <div class="phone-pane" id="phone-lan" role="tabpanel"></div>
+    <div class="phone-pane" id="phone-net" role="tabpanel" hidden></div>
+  </div>
+</div>
 <div class="quick" id="dlg">
   <form class="quick-box dlg-box" id="dlg-form" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
     <div class="quick-head"><span class="quick-to" id="dlg-title"></span></div>
@@ -490,8 +530,10 @@ let sessions = [];
 let recording = false;
 let spaceHeld = false, spaceChord = false;  // пробел зажат на доске; за это время нажат Tab
 
-const DISPATCHER = /^dispatcher(-\d+)?$/;  // голосовой диспетчер: плитки нет, терминал открывает кнопка в шапке
-const PROTECTED = /^dispatcher/;  // диспетчер и его сессии с доски не закрываем и не создаём
+// Имя диспетчера сервер берёт из DISPATCHER_NAME (по умолчанию dispatcher) и сообщает в /api/dispatcher
+const nameRe = (self, tail) => new RegExp('^' + self.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + tail);
+let DISPATCHER = nameRe('dispatcher', '(-\\d+)?$');  // голосовой диспетчер: плитки нет, терминал открывает кнопка в шапке
+let PROTECTED = nameRe('dispatcher', '');  // диспетчер и его сессии с доски не закрываем и не создаём
 const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
 const OUTDENT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 14 5-5 5 5"/></svg>';
@@ -704,6 +746,7 @@ const dispBtn = document.getElementById('disp-btn');
 let disp = { running: false, name: 'dispatcher', resume: false };
 async function loadDispatcher() {
   try { disp = await (await fetch('/api/dispatcher')).json(); } catch (e) { return; }
+  if (disp.self) { DISPATCHER = nameRe(disp.self, '(-\\d+)?$'); PROTECTED = nameRe(disp.self, ''); }
   dispBtn.hidden = false;
   dispBtn.textContent = disp.running ? 'Открыть диспетчера' : 'Запустить диспетчера';
   dispBtn.title = disp.running ? `Терминал сессии ${disp.name}`
@@ -731,6 +774,122 @@ dispBtn.addEventListener('click', async () => {
     loadDispatcher();
   }
 });
+
+// ─── Доступ с телефона ───
+// Локально: доска открывает проброс <адрес компьютера в Wi-Fi>:порт → себя (без пароля), показывает адрес и QR.
+// Через интернет: туннель доска сама не поднимает, а передаёт просьбу голосовому диспетчеру.
+const phoneEl = document.getElementById('phone'), phoneBtn = document.getElementById('phone-btn');
+const phoneLan = document.getElementById('phone-lan'), phoneNet = document.getElementById('phone-net');
+let phone = null, phoneWay = 'ngrok', phoneBusy = false;
+const PHONE_WARN = `<div class="phone-warn"><b>Открытый доступ без пароля.</b> Пока включено — любой в этой Wi-Fi получит полный доступ к доске и терминалам агентов. Держите только в доверенной сети.</div>`;
+const PHONE_WAYS = [
+  ['ngrok', 'ngrok', 'Самый быстрый старт: одна команда, сразу HTTPS-адрес. Бесплатный адрес бывает случайным; нужен аккаунт ngrok.'],
+  ['server', 'Свой сервер / VPS', 'Обратный SSH-туннель с мака на свой сервер + HTTPS (Caddy, nginx). Свой домен и полный контроль, но сервер надо настроить и обслуживать.'],
+  ['cloudflare', 'Cloudflare Tunnel', 'Бесплатно, постоянный адрес на своём домене в Cloudflare, можно добавить Cloudflare Access. Нужен домен в Cloudflare.'],
+  ['other', 'Другое', 'Tailscale, ZeroTier или что-то своё — диспетчер уточнит.'],
+];
+async function phoneApi(route, data) {
+  const r = await fetch('/api/phone/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Board-Token': FS_TOKEN }, body: JSON.stringify(data) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'ошибка сервера'), { data: j });
+  return j;
+}
+async function loadPhone() {
+  try { phone = await (await fetch('/api/phone')).json(); } catch (e) { return; }
+  const on = !!phone.lan?.on;
+  phoneBtn.classList.toggle('on', on);
+  phoneBtn.title = on ? `Доступ с телефона: открыт по Wi-Fi (${phone.lan.url})` : 'Доступ с телефона';
+  if (phoneEl.classList.contains('open') && !phoneBusy) renderPhone();
+}
+function renderPhone() {
+  const lan = phone?.lan || {}, locked = !!phone?.via_lan;
+  const lockNote = locked ? '<p class="phone-note">Доска открыта через локальный доступ: включать и выключать его можно только на самом компьютере.</p>' : '';
+  if (lan.on) {
+    phoneLan.innerHTML = `
+      <p class="phone-state on">Локальный доступ включён</p>
+      <div class="phone-addr"><a href="${esc(lan.url)}" target="_blank" rel="noopener">${esc(lan.url)}</a><button type="button" class="btn" id="phone-copy">Копировать</button></div>
+      <div class="phone-qr" aria-label="QR-код адреса ${esc(lan.url)}">${lan.qr || ''}</div>
+      <ol class="phone-steps">
+        <li>Телефон должен быть в той же Wi-Fi, что и компьютер.</li>
+        <li>Наведите камеру телефона на QR-код или введите адрес в браузере.</li>
+        <li>Откроется эта же доска: плитки, терминалы, диктовка.</li>
+      </ol>
+      ${lan.moved ? `<p class="dlg-warn">Адрес компьютера в сети сменился (сейчас ${esc(lan.current_ip)}). Выключите и включите доступ заново.</p>` : ''}
+      ${PHONE_WARN}
+      <p class="phone-note">Как это работает: доска слушает только сам компьютер, а пока доступ включён, она дополнительно принимает соединения на адресе компьютера в Wi-Fi и пропускает их к себе. После перезапуска доски доступ выключен.</p>
+      ${lockNote}
+      <div class="phone-actions"><button type="button" class="btn danger" id="phone-lan-off"${locked ? ' disabled' : ''}>Выключить локальный доступ</button></div>`;
+  } else {
+    phoneLan.innerHTML = `
+      <p class="phone-state">Локальный доступ выключен</p>
+      <p>Откройте доску на телефоне в той же Wi-Fi: доска покажет адрес и QR-код, который достаточно отсканировать камерой. Адрес компьютера в сети определится сам.</p>
+      ${PHONE_WARN}
+      ${lan.current_ip ? '' : '<p class="dlg-warn">Сейчас компьютер не видит локальной сети — подключите его к Wi-Fi.</p>'}
+      ${lockNote}
+      <div class="phone-actions"><button type="button" class="btn primary" id="phone-lan-on"${locked ? ' disabled' : ''}>Включить локальный доступ</button></div>`;
+  }
+  const disp = esc(phone?.dispatcher || 'dispatcher');
+  phoneNet.innerHTML = `
+    <p>С телефона из любой сети доску открывают через туннель с HTTPS. Снаружи доска всегда спрашивает логин и пароль (<code>scripts/setup.sh --reset-password</code>). Выберите способ — голосовой диспетчер поможет настроить его по шагам.</p>
+    <ul class="phone-ways">${PHONE_WAYS.map(([id, title, note]) => `
+      <li><label><input type="radio" name="phone-way" value="${id}"${id === phoneWay ? ' checked' : ''}><div><b>${title}</b><span>${note}</span></div></label></li>`).join('')}
+    </ul>
+    <p class="phone-note">Запрос уйдёт в сессию диспетчера (${disp}); если он не запущен, доска поднимет его. Подробности — docs/remote-access.md.</p>
+    ${locked ? '<p class="phone-note">Через локальный доступ писать диспетчеру нельзя — только на самом компьютере.</p>' : ''}
+    <div class="phone-actions"><button type="button" class="btn primary" id="phone-ask"${locked ? ' disabled' : ''}>Передать диспетчеру</button></div>`;
+}
+function phoneTab(net) {
+  document.getElementById('phone-tab-lan').classList.toggle('on', !net);
+  document.getElementById('phone-tab-net').classList.toggle('on', net);
+  document.getElementById('phone-tab-lan').setAttribute('aria-selected', String(!net));
+  document.getElementById('phone-tab-net').setAttribute('aria-selected', String(net));
+  phoneLan.hidden = net; phoneNet.hidden = !net;
+}
+async function openPhone() {
+  phoneBtn.blur();
+  phoneEl.classList.add('open');
+  if (!phone) phoneLan.innerHTML = '<p class="phone-note">Загружаю…</p>';
+  else renderPhone();
+  await loadPhone();
+  renderPhone();
+}
+function closePhone() { phoneEl.classList.remove('open'); }
+phoneBtn.addEventListener('click', openPhone);
+document.getElementById('phone-close').addEventListener('click', closePhone);
+phoneEl.addEventListener('click', e => { if (e.target === phoneEl) closePhone(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && phoneEl.classList.contains('open')) { e.stopPropagation(); closePhone(); } }, true);
+document.getElementById('phone-tab-lan').addEventListener('click', () => phoneTab(false));
+document.getElementById('phone-tab-net').addEventListener('click', () => phoneTab(true));
+phoneEl.addEventListener('change', e => { if (e.target.name === 'phone-way') phoneWay = e.target.value; });
+phoneEl.addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.id === 'phone-copy') {
+    try { await navigator.clipboard.writeText(phone.lan.url); toast('Адрес скопирован'); } catch (err) { toast(phone.lan.url); }
+    return;
+  }
+  if (!['phone-lan-on', 'phone-lan-off', 'phone-ask'].includes(b.id)) return;
+  b.disabled = true; phoneBusy = true;
+  try {
+    if (b.id === 'phone-ask') {
+      b.textContent = 'Передаю…';
+      const r = await phoneApi('internet', { way: phoneWay });
+      toast(r.started ? `Диспетчер поднят, запрос передан в ${r.name}` : `Запрос передан диспетчеру (${r.name})`);
+      closePhone();
+    } else {
+      phone = await phoneApi('lan', { on: b.id === 'phone-lan-on' });
+      toast(phone.lan.on ? 'Локальный доступ включён' : 'Локальный доступ выключен');
+    }
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    phoneBusy = false;
+    await loadPhone();
+    if (phoneEl.classList.contains('open')) renderPhone();
+  }
+});
+loadPhone();
+setInterval(() => { if (!document.hidden) loadPhone(); }, 30000);
 
 // Снимок сессий (пишет сервер доски): после перезагрузки здесь те, что можно поднять
 const restoreBtn = document.getElementById('restore-btn');

@@ -108,10 +108,43 @@ the Mac, not on your phone. Sessions on a second Mac are not supported.
 - **Speaker** — mute/unmute the dispatcher's voice (`sess say`); hover for the volume slider. Applies immediately,
   even to a phrase being spoken.
 - **ⓘ** — cheat sheet; **full-screen** button.
+- **Phone icon** — [phone access](#phone-access): local Wi-Fi access with a QR code, or a request to set up internet access. Highlighted while local access is on.
+
+## Phone access
+
+The phone icon in the header opens a window with two tabs.
+
+**Local (same Wi-Fi)** — «Включить локальный доступ» makes the board reachable at `http://<your Mac's LAN IP>:<port>`
+(the IP is detected automatically) and shows that address with a **QR code** — scan it with the phone camera. The
+phone must be on the same Wi-Fi as the computer.
+
+> **Warning: open access without a password.** While local access is on, anyone on that Wi-Fi gets full control of
+> the board and your agents' terminals. Use it only on a trusted network and turn it off when you are done
+> («Выключить локальный доступ»).
+
+How it works: the board itself still listens on `127.0.0.1` only. Turning local access on starts a small forwarder
+inside the board process (`ui/lanproxy.py`) that listens on the LAN address and passes connections to the board
+(including the terminal websocket). It is
+- switched on only from the board on the computer itself: the request needs the page token, the board's own origin, and
+  is refused through a tunnel or through the forwarder itself;
+- off again after every board restart, and turning it off closes all open connections immediately;
+- marked on every request (`X-Board-Via: lan`), so a phone on the LAN cannot turn it off or message the dispatcher.
+
+The QR code is generated offline by the board (`ui/qr.py`, standard library only) — no CDN or external service.
+Port: `DISPATCHER_LAN_PORT` (default: the board port). If the Mac's address changes (another Wi-Fi), the window says
+so — turn access off and on again.
+
+**Over the internet** — briefly compares ngrok, your own server / VPS (reverse SSH tunnel + HTTPS) and Cloudflare
+Tunnel; pick one (or «Другое») and «Передать диспетчеру» sends a request like *"the user wants to set up internet
+access to the board: ngrok"* to the voice dispatcher session (started first if it is not running), which then walks you
+through it. The board does not open a tunnel by itself; external access always requires the board login
+([remote-access.md](remote-access.md)). The dispatcher session name comes from `DISPATCHER_NAME`
+(default `dispatcher`).
 
 ## Mobile
 
-The same URL works on a phone (through a tunnel, see [remote-access.md](remote-access.md)):
+The same URL works on a phone — on the same Wi-Fi via [phone access](#phone-access), from anywhere through a tunnel
+([remote-access.md](remote-access.md)):
 
 - columns stack vertically, the page scrolls natively, no pull-to-refresh;
 - the terminal gets its own one-line input field with **Send** and **Enter** buttons (iOS predictive text and

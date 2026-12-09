@@ -3,6 +3,8 @@
 import atexit, base64, glob, gzip, hashlib, hmac, json, os, re, secrets, select, shlex, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import files
+import lanproxy  # доступ с телефона в той же Wi-Fi: проброс LAN → доска
+import qr  # QR-код адреса для телефона, офлайн
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'bin'))
@@ -13,10 +15,10 @@ REPO = boardconfig.REPO
 SESS = os.path.expanduser(os.environ.get('DISPATCHER_SESS') or '~/bin/sess')
 if not os.path.exists(SESS):
     SESS = os.path.join(REPO, 'bin', 'sess')
-SELF = 'dispatcher'  # имя, под которым доска поднимает голосового диспетчера
+SELF = os.environ.get('DISPATCHER_NAME') or 'dispatcher'  # имя, под которым доска поднимает голосового диспетчера
 # Диспетчер — сессия dispatcher или dispatcher-N (переименованная, вторая копия). На доске его плиток нет:
 # отправлять ему с доски нельзя, только поднять или открыть терминал кнопкой в шапке.
-DISPATCHER_RE = re.compile(r'^dispatcher(-\d+)?$')
+DISPATCHER_RE = re.compile('^' + re.escape(SELF) + r'(-\d+)?$')
 DISPATCHER_DIR = os.path.expanduser(os.environ.get('DISPATCHER_DIR') or REPO)  # папка, где живёт голосовой диспетчер
 PORT = int(os.environ.get('DISPATCHER_PORT', 8765))
 # Проект → настройки (config/projects/<проект>.json): цвет, папка, подписка, слова для распознавания.
@@ -44,7 +46,7 @@ HOSTS_FILE = boardconfig.config_path('hosts')  # другие Mac с агент�
 REMOTE_ENV = 'env LANG=en_US.UTF-8 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin'
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-o', 'ControlMaster=auto',
        '-o', 'ControlPath=~/.ssh/cm-%r@%h:%p', '-o', 'ControlPersist=10m']
-PROTECTED = re.compile(r'^dispatcher')  # диспетчер и его сессии с доски не закрываем и не плодим
+PROTECTED = re.compile('^' + re.escape(SELF))  # диспетчер и его сессии с доски не закрываем и не плодим
 KEYS = {'Enter', 'Escape', 'Up', 'Down', 'C-c', 'Tab'}
 TTYD = '/opt/homebrew/bin/ttyd'
 TTYD_PORT = int(os.environ.get('DISPATCHER_TTYD_PORT', 8767))  # встроенный терминал доски: ?arg=<сессия> подключает к ней
@@ -1274,7 +1276,7 @@ def saved_dispatcher():
 
 def dispatcher_state():
     names = dispatcher_sessions()
-    return {'running': bool(names), 'name': names[0] if names else SELF, 'resume': bool(saved_dispatcher())}
+    return {'running': bool(names), 'name': names[0] if names else SELF, 'self': SELF, 'resume': bool(saved_dispatcher())}
 
 
 dispatcher_lock = threading.Lock()
@@ -1300,6 +1302,80 @@ def start_dispatcher():
             return {'ok': False, 'error': r.stderr.strip() or 'tmux не создал сессию'}
         print(f'диспетчер поднят: {name} в {folder}, {cmd}', flush=True)
         return {'ok': True, 'name': name, 'started': True, 'resumed': bool(saved)}
+
+
+# ─── Доступ с телефона (кнопка в шапке) ───
+# Локально: проброс <LAN-IP>:LAN_PORT → доска внутри этого процесса (ui/lanproxy.py). Без пароля, поэтому включается
+# только кнопкой на самом компьютере и выключается при перезапуске доски. Через интернет: доска не настраивает туннель
+# сама, а передаёт просьбу голосовому диспетчеру — тот поможет с ngrok / своим сервером / Cloudflare.
+LAN_PORT = int(os.environ.get('DISPATCHER_LAN_PORT') or PORT)
+LAN = lanproxy.LanProxy(PORT)
+INTERNET_WAYS = {
+    'ngrok': 'ngrok (быстрый туннель с HTTPS)',
+    'server': 'свой сервер / VPS: обратный SSH-туннель и HTTPS',
+    'cloudflare': 'Cloudflare Tunnel (cloudflared)',
+    'other': 'другой способ — уточни у пользователя',
+}
+
+
+def phone_state(via_lan=False):
+    st = LAN.status()
+    url = f"http://{st['ip']}:{st['port']}" if st['on'] else None
+    current = lanproxy.lan_ip()
+    return {'lan': {**st, 'url': url, 'qr': qr.svg(url) if url else None, 'current_ip': current,
+                    'moved': bool(st['on'] and current and current != st['ip'])},
+            'via_lan': via_lan, 'dispatcher': dispatcher_state()['name'], 'ways': INTERNET_WAYS}
+
+
+def set_lan(on):
+    if not on:
+        LAN.stop()
+        print('доступ с телефона по Wi-Fi выключен', flush=True)
+        return {'ok': True}
+    ip = lanproxy.lan_ip()
+    if not ip:
+        return {'ok': False, 'error': 'не нашёл адрес компьютера в локальной сети — он подключён к Wi-Fi?'}
+    try:
+        LAN.start(ip, LAN_PORT)
+    except OSError as e:
+        busy = e.errno in (48, 98, 10048)  # EADDRINUSE на macOS / Linux / Windows
+        return {'ok': False, 'error': f'порт {LAN_PORT} на {ip} занят — другой проброс уже запущен?' if busy else f'не удалось открыть {ip}:{LAN_PORT}: {e.strerror}'}
+    print(f'доступ с телефона по Wi-Fi включён: http://{ip}:{LAN_PORT}', flush=True)
+    return {'ok': True}
+
+
+def ask_dispatcher_internet(way):
+    """Передать диспетчеру просьбу настроить доступ через интернет. Текст собирается здесь из списка вариантов,
+    свободный текст с доски диспетчеру не уходит. sess send диспетчеру не пишет (агенты не командуют диспетчером),
+    поэтому — напрямую в его tmux-сессию, тем же способом, каким кнопка в шапке его находит."""
+    if way not in INTERNET_WAYS:
+        return {'ok': False, 'error': 'неизвестный вариант'}
+    names = dispatcher_sessions()
+    started = False
+    if not names:
+        r = start_dispatcher()
+        if not r['ok']:
+            return {'ok': False, 'error': 'диспетчер не поднялся: ' + r.get('error', '')}
+        started = True
+        for _ in range(30):  # claude запускается несколько секунд: до этого текст ушёл бы в шелл
+            time.sleep(1)
+            names = dispatcher_sessions()
+            if names:
+                break
+        if not names:
+            return {'ok': False, 'error': 'диспетчер запущен, но Claude в нём ещё не готов — попробуй через минуту'}
+        time.sleep(3)
+    name = names[0]
+    text = (f'[Доска, кнопка «Доступ с телефона»] Пользователь хочет настроить доступ к доске через интернет: '
+            f'{INTERNET_WAYS[way]}. Помоги по шагам (см. docs/remote-access.md): что установить, как защитить вход паролем доски.')
+    target = f'={name}:'
+    r1 = run(['tmux', 'send-keys', '-t', target, '-l', '--', text])
+    time.sleep(0.4)
+    r2 = run(['tmux', 'send-keys', '-t', target, 'Enter'])
+    if r1.returncode or r2.returncode:
+        return {'ok': False, 'error': (r1.stderr or r2.stderr).strip() or 'tmux не принял текст'}
+    print(f'диспетчеру {name}: просьба о доступе через интернет ({way})', flush=True)
+    return {'ok': True, 'name': name, 'started': started}
 
 
 def missing_sessions():
@@ -1735,6 +1811,32 @@ class Handler(BaseHTTPRequestHandler):
                 and self.headers.get('Sec-Fetch-Site', 'same-origin') == 'same-origin'
                 and hmac.compare_digest(token.encode(), FS_TOKEN.encode()))
 
+    def via_lan(self):
+        """Запрос пришёл через проброс в Wi-Fi (lanproxy ставит метку, пришедшую снаружи выбрасывает)."""
+        return self.headers.get('X-Board-Via') == 'lan'
+
+    def do_phone(self, route, length):
+        """Кнопка «Доступ с телефона». Те же проверки, что у файлового API (токен страницы, Origin, Host): чужая
+        страница в браузере не включит проброс. Через сам проброс — ничего: ни выключить, ни писать диспетчеру."""
+        self.close_connection = True
+        if not self.fs_allowed() or self.via_lan():
+            return self._json(403, {'error': 'это можно только с доски на самом компьютере'})
+        try:
+            data = json.loads(self.rfile.read(length) if 0 <= length <= 4096 else b'') or {}
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            return self._json(400, {'error': 'плохой JSON'})
+        if route == 'lan':
+            if self.is_tunneled():  # открыть доступ без пароля в чужой Wi-Fi издалека — нет
+                return self._json(403, {'error': 'локальный доступ включается только на самом компьютере'})
+            r = set_lan(data.get('on') is True)
+            return self._json(200 if r['ok'] else 500, {**r, **phone_state()})
+        if route == 'internet':
+            r = ask_dispatcher_internet(data.get('way'))
+            return self._json(200 if r['ok'] else 400, r)
+        self._json(404, {'error': 'not found'})
+
     def do_fs(self, route, length):
         self.close_connection = True  # тело запроса могло остаться непрочитанным
         if not self.fs_allowed():
@@ -1925,6 +2027,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, missing_sessions())
         elif path == '/api/dispatcher':
             self._json(200, dispatcher_state())
+        elif path == '/api/phone':
+            self._json(200, phone_state(self.via_lan()))
         elif path == '/api/screen':
             name = urllib.parse.unquote(dict(p.split('=', 1) for p in query.split('&') if '=' in p).get('name', ''))
             if name not in all_names():
@@ -1944,6 +2048,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.do_logout()
         if self.path.startswith('/api/fs/'):
             return self.do_fs(self.path[len('/api/fs/'):], length)
+        if self.path.startswith('/api/phone/'):
+            return self.do_phone(self.path[len('/api/phone/'):], length)
         if self.path == '/api/transcribe':
             try:
                 return self._json(200, {'text': transcribe(self.rfile.read(length))})

@@ -94,6 +94,8 @@ are allowed. The file is parsed, never executed. Restart the board after editing
 | Variable | Default | Meaning |
 |---|---|---|
 | `DISPATCHER_PORT` | `8765` | board port (always on `127.0.0.1`) |
+| `DISPATCHER_LAN_PORT` | board port | port of the optional same-Wi-Fi access ([phone access](features.md#phone-access)) |
+| `DISPATCHER_NAME` | `dispatcher` | tmux session name of the voice dispatcher (board, `sess`) |
 | `DISPATCHER_WHISPER_PORT` | `8766` | internal whisper-server port |
 | `DISPATCHER_TTYD_PORT` | `8767` | internal ttyd port (proxied under `/tty`, never exposed) |
 | `DISPATCHER_CODE_DIR` | `~/Code` | projects root: columns, «+ проект», new sessions |
