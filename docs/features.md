@@ -118,10 +118,10 @@ the Mac, not on your phone. Sessions on a second Mac are not supported.
   too (iOS ignores page volume — use the phone's buttons).
 - **Phone icon** — [phone access](#phone-access): local Wi-Fi access with a QR code, or a request to set up internet access. Highlighted while local access is on.
 - **Aa** — text size, remembered per device (`localStorage`), with finger-sized **−/+** buttons and «Сбросить» (reset):
-  - **Доска** (board) — 80–130 % in 10 % steps. Scales the header buttons, tiles, the panel header and dialogs, so at
-    80 % all header buttons fit in one row on a phone. Safe-area insets, the keyboard handling and full-screen layout
+  - **Доска** (board) — 40–150 % in 10 % steps. Scales the header buttons, tiles, the panel header and dialogs, so at
+    80 % all header buttons fit in one row on a phone, and 40–70 % fits many more tiles on a large high-resolution screen. Safe-area insets, the keyboard handling and full-screen layout
     are not scaled.
-  - **Терминал** (terminal) — 8–24 px font in the embedded terminal (default 13). The terminal re-fits its rows and
+  - **Терминал** (terminal) — 4–24 px font in the embedded terminal (default 13). The terminal re-fits its rows and
     columns and tmux follows. The same **Aa** sits in the terminal panel header, so it works with the terminal full
     screen too.
 

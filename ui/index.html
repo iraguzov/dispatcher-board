@@ -19,7 +19,7 @@
 if (navigator.standalone) document.documentElement.classList.add('ios-standalone');
 try {  // масштаб доски (кнопка «Aa») ставим до отрисовки — без мигания крупным шрифтом
   const z = +localStorage.getItem('uiZoom');
-  if (z >= 80 && z <= 130 && z !== 100) { document.documentElement.classList.add('ui-zoomed'); document.documentElement.style.setProperty('--ui-zoom', z / 100); }
+  if (z >= 40 && z <= 150 && z !== 100) { document.documentElement.classList.add('ui-zoomed'); document.documentElement.style.setProperty('--ui-zoom', z / 100); }
 } catch (e) {}
 </script>
 <style>
@@ -474,7 +474,7 @@ try {  // масштаб доски (кнопка «Aa») ставим до от
     <dt>Восстановление сессий</dt><dd>После перезагрузки Mac кнопка «Восстановить сессии» поднимает их из снимка.</dd>
     <dt>Кнопка диспетчера</dt><dd>«Запустить диспетчера» открывает основного диспетчера, если он закрыт.</dd>
     <dt>Доступ с телефона</dt><dd>Кнопка с телефоном: открыть доску на телефоне в той же Wi-Fi по QR-коду (без пароля, только в доверенной сети) или попросить диспетчера настроить доступ через интернет.</dd>
-    <dt>Размер шрифта</dt><dd>Кнопка «Aa»: масштаб доски (80–130%) и шрифт терминала, у каждого устройства свой. Та же кнопка есть в шапке терминала.</dd>
+    <dt>Размер шрифта</dt><dd>Кнопка «Aa»: масштаб доски (40–150%) и шрифт терминала (4–24 px), у каждого устройства свой. Та же кнопка есть в шапке терминала.</dd>
     <dt>Установка как приложение</dt><dd>В Chrome доску можно установить как приложение «Терминальная» — отдельным окном.</dd>
   </dl>
   <h2>Горячие клавиши</h2>
@@ -2085,10 +2085,10 @@ function tickClock() {
   document.getElementById('clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
-// Размер шрифта: масштаб доски (80–130%) и шрифт терминала (8–24 px) — свои на каждом устройстве (localStorage).
+// Размер шрифта: масштаб доски (40–150%) и шрифт терминала (4–24 px) — свои на каждом устройстве (localStorage).
 // Окно открывают «Aa» в шапке и «Aa» в шапке панели (её видно и когда терминал на весь экран).
-const SIZES = { ui: { key: 'uiZoom', min: 80, max: 130, step: 10, def: 100, fmt: v => v + '%' },
-                term: { key: 'termFont', min: 8, max: 24, step: 1, def: 13, fmt: v => v + ' px' } };
+const SIZES = { ui: { key: 'uiZoom', min: 40, max: 150, step: 10, def: 100, fmt: v => v + '%' },
+                term: { key: 'termFont', min: 4, max: 24, step: 1, def: 13, fmt: v => v + ' px' } };
 const sizePop = document.getElementById('size-pop'), sizeOpeners = [document.getElementById('size-btn'), document.getElementById('panel-size')];
 const sizeGet = k => { const r = SIZES[k]; let v = 0; try { v = +localStorage.getItem(r.key); } catch (e) {} return v >= r.min && v <= r.max ? v : r.def; };
 function sizeApply(k, v) {
@@ -2104,6 +2104,8 @@ function sizeApply(k, v) {
 function sizeSet(k, v) {
   try { if (v === SIZES[k].def) localStorage.removeItem(SIZES[k].key); else localStorage.setItem(SIZES[k].key, String(v)); } catch (e) {}
   sizeApply(k, v);
+  // мелкий шрифт = больше строк и столбцов: окно tmux должно взять размер терминала доски, а не другого клиента
+  if (k === 'term') setTimeout(() => { fitAt = 0; fitTerm(); }, 400);
 }
 function placeSizePop(btn) {  // под нажатой кнопкой, по её правому краю, в пределах экрана
   const r = btn.getBoundingClientRect(), w = sizePop.offsetWidth, h = sizePop.offsetHeight;

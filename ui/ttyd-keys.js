@@ -456,7 +456,7 @@
   // Размер шрифта терминала выбирают на доске (кнопка «Aa»); он хранится в localStorage — origin у доски и терминала
   // один (/tty проксирует доска). ttyd ставит fontSize из своих настроек (-t fontSize=13) при каждом подключении,
   // поэтому выбранный размер сверяем постоянно, а не один раз. term.fit() пересчитывает строки/столбцы и шлёт их в tmux.
-  const FONT_KEY = 'termFont', FONT_MIN = 8, FONT_MAX = 24;
+  const FONT_KEY = 'termFont', FONT_MIN = 4, FONT_MAX = 24;
   const readFont = () => { let v = 0; try { v = +localStorage.getItem(FONT_KEY); } catch (e) {} return v >= FONT_MIN && v <= FONT_MAX ? v : 0; };
   let wantFont = readFont();
   function applyFont() {
